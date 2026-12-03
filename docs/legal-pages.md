@@ -26,7 +26,7 @@ Confirmed production arrangements:
 - Closed-enquiry deletion enabled after 180 days from closure/latest edit; daily review of open enquiries.
 - Mailbox deletion is manual, with purpose/obligation/claim-based retention rather than an invented automatic deadline.
 - n8n Cloud/OpenAI testing only, execution-data saving disabled; no real-enquiry processing through that workflow yet.
-- No booking integration, analytics/pixels or CRM currently in use.
+- At the time of this refresh there was no booking integration, analytics or CRM. For optional GA4, publish the [analytics notice edits](ga4-setup.md#privacy-policy-edits-for-activation) before enabling collection.
 
 **One field remains intentionally blank: `LOG_RETENTION`.** The repository's Caddy example does not enable an access-log block or configure system-journal retention. This does not prove the live server uses the same configuration. Do not substitute a guessed number. Check the active Caddy configuration, journald retention/size limits and any logrotate rules; then enter the actual period or retention criteria in the Privacy Policy editor. The Privacy Policy cannot be marked ready while this field is empty.
 

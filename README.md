@@ -87,6 +87,10 @@ Built-in pages are available at `/privacy` and `/terms`, with links in the foote
 
 Migration `012` replaces the original drafts once, as authorised by the owner, and pre-fills the confirmed business details and production suppliers. Both refreshed pages start as publicly visible review drafts and remain excluded from search indexing until marked ready. Log retention is still unconfirmed: fill `{LOG_RETENTION}` before marking the Privacy Policy ready. Saving changes updates the public page immediately; subsequent deployments preserve admin edits. See [legal page editing, field explanations and launch decisions](docs/legal-pages.md).
 
+## Visitor analytics
+
+The [GA4 setup and rollout guide](docs/ga4-setup.md) covers the test and production properties, visitor consent, saved enquiry events, Privacy Policy wording and Hetzner configuration. Enable collection after testing the integration and publishing the notice.
+
 ## Structure
 
 - `src/app/`: Orbit public site, admin pages and API routes.

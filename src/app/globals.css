@@ -1446,12 +1446,54 @@ button.text-link {
   gap: 12px 24px;
   margin-top: 12px;
 }
-.legal-links a {
+.legal-links a,
+.cookie-settings {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+.cookie-settings {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.analytics-preferences {
+  position: fixed;
+  z-index: 100;
+  inset-inline-end: 1rem;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  width: min(29rem, calc(100% - 2rem));
+  max-height: 75dvh;
+  overflow: auto;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 8px 36px #30234e24;
+}
+.analytics-preferences h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+.analytics-preferences p {
+  margin: .55rem 0;
+}
+.analytics-preferences a {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+.analytics-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  margin-top: 1rem;
+}
+.analytics-actions button {
+  flex: 1 1 10rem;
+  justify-content: center;
 }
 .legal-document {
   max-width: 900px;

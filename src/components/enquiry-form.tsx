@@ -11,6 +11,7 @@ import { areas, teamSizes } from "@/lib/planner";
 import { recommendAssessment, type AssessmentAnswers } from "@/lib/assessment";
 import { AssessmentSummary, Recommendation } from "./assessment-summary";
 import { privacyHref } from "@/lib/legal";
+import { analyticsHeaders } from "@/lib/browser-analytics";
 import { Arrow } from "./arrow";
 import {
   enquiryRouteLabels,
@@ -69,7 +70,7 @@ export function EnquiryForm({
     try {
       const response = await fetch("/api/enquiries", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(await analyticsHeaders()) },
         body: JSON.stringify({
           name: form.get("name"),
           email: form.get("email"),
