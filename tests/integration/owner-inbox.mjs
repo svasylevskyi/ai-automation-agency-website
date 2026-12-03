@@ -16,6 +16,7 @@ import { checkRetention } from "./retention.mjs";
 import { checkProspect } from "./prospect.mjs";
 import { listenForEnquiryWebhooks } from "./enquiry-webhook.mjs";
 import { checkServiceEnquiry } from "./service-enquiry.mjs";
+import { checkAnalyticsEnquiries } from "./ga4-enquiries.mjs";
 import { checkResendMail } from "./resend-mail.mjs";
 import { checkApprovedReplies } from "./approved-replies.mjs";
 import { checkAdminEmail } from "./admin-email.mjs";
@@ -766,6 +767,7 @@ try {
   ]);
   await webhookProbe?.check();
   checks += await checkResendMail({ db });
+  await checkAnalyticsEnquiries({ call, status, db });
   console.log(
     `Passed ${checks} integration assertions: auth, ownership, editable legal pages, follow-up dates/history/receipts, enquiries, guided assessments, persistence, mail recovery, settings, logos, conflicts, deletion, rate limiting, password changes and session revocation.`,
   );

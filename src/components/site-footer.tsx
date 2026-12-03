@@ -1,5 +1,7 @@
 import type { PublicBrand } from "@/server/settings";
 import { privacyHref } from "@/lib/legal";
+import { analyticsConfig } from "@/server/analytics";
+import { AnalyticsPreferences } from "./analytics-preferences";
 import { Brand } from "./brand";
 import { HomeLink } from "./home-link";
 
@@ -10,6 +12,8 @@ export function SiteFooter({
   brand: PublicBrand;
   home?: boolean;
 }) {
+  const analytics = analyticsConfig();
+  const privacyUrl = privacyHref(brand.privacyUrl);
   return (
     <footer className="site-footer">
       <div className="wrap footer-inner">
@@ -25,8 +29,11 @@ export function SiteFooter({
             <a href="/enquiry-follow-up-automation">
               Enquiry &amp; follow-up service
             </a>
-            <a href={privacyHref(brand.privacyUrl)}>Privacy Policy</a>
+            <a href={privacyUrl}>Privacy Policy</a>
             <a href="/terms">Website Terms</a>
+            {analytics && (
+              <AnalyticsPreferences measurementId={analytics.measurementId} privacyUrl={privacyUrl} />
+            )}
           </nav>
         </div>
         <HomeLink className="back-to-top">

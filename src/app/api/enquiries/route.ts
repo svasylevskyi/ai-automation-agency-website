@@ -12,6 +12,7 @@ import { confirmationMessage } from "@/lib/confirmation";
 import { notificationMessage } from "@/lib/notification";
 import { serviceEnquirySuccess } from "@/lib/enquiry-routes";
 import { recordActivity } from "@/server/activity";
+import { reportSavedEnquiry } from "@/server/analytics";
 import { enqueueProspect } from "@/server/prospect";
 import {
   postEnquiryWebhook,
@@ -84,6 +85,7 @@ export async function POST(request: Request) {
     if (created) {
       after(() => processEnquiryMail(id));
       after(() => postEnquiryWebhook(created));
+      after(() => reportSavedEnquiry(request.headers, input.enquiryRoute));
     }
     return accepted();
   } catch (error) {

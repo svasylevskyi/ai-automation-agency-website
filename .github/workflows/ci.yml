@@ -58,8 +58,13 @@ jobs:
         shell: bash
         env:
           N8N_ENQUIRY_WEBHOOK_URL: http://127.0.0.1:45679/test-enquiry
+          GA4_ENABLED: "true"
+          GA4_MEASUREMENT_ID: G-TEST123456
+          GA4_API_SECRET: fixture-api-secret
         run: |
-          npm start > /tmp/agency-server.log 2>&1 &
+          GA4_TEST_CAPTURE=$(mktemp)
+          export GA4_TEST_CAPTURE
+          node --import ./tests/integration/ga4-capture.mjs node_modules/next/dist/bin/next start --hostname localhost > /tmp/agency-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for attempt in {1..40}; do
