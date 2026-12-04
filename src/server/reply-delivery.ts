@@ -17,6 +17,7 @@ import {
   type ReplyPreviewInput,
 } from "../lib/reply-delivery";
 import { warsawToday } from "../lib/follow-up";
+import type { FirstReplyWebhookPayload } from "./first-reply-webhook";
 
 const selection = `SELECT *,
   status IN ('sending','unconfirmed') AND provider='resend' AND attempts < 5
@@ -131,7 +132,11 @@ export async function previewReply(id: string, input: ReplyPreviewInput) {
   return getReplyDelivery(id);
 }
 
-export async function sendReply(id: string, deliveryId: string) {
+export async function sendReply(
+  id: string,
+  deliveryId: string,
+  onAccepted?: (payload: FirstReplyWebhookPayload) => void | Promise<void>,
+) {
   const config = env();
   const claim = randomUUID();
   const claimed = await transaction(async (client) => {
@@ -205,7 +210,7 @@ export async function sendReply(id: string, deliveryId: string) {
   // The approval/claim is committed before I/O. Hold the parent lock during the
   // bounded provider call: deletion/closure cannot slip between send and recording.
   // A crash leaves a durable claim; only an explicit safe retry can recover it.
-  await transaction(async (client) => {
+  const notification = await transaction(async (client) => {
     const parent = (
       await client.query(
         "SELECT *,follow_up_on::text AS due_date FROM enquiries WHERE id=$1 FOR UPDATE",
@@ -263,9 +268,9 @@ export async function sendReply(id: string, deliveryId: string) {
         failureCode,
       });
     }
-    await client.query(
+    const updated = await client.query<{ accepted_at: Date | null }>(
       `UPDATE reply_deliveries SET status=$2,claim=NULL,accepted_at=CASE WHEN $2='accepted' THEN now() ELSE NULL END,
-      provider_message_id=$3,failure_code=$4,follow_up_outcome=$5,updated_at=now() WHERE id=$1`,
+      provider_message_id=$3,failure_code=$4,follow_up_outcome=$5,updated_at=now() WHERE id=$1 RETURNING accepted_at`,
       [
         deliveryId,
         accepted ? "accepted" : "unconfirmed",
@@ -277,6 +282,51 @@ export async function sendReply(id: string, deliveryId: string) {
     await client.query("UPDATE enquiries SET updated_at=now() WHERE id=$1", [
       id,
     ]);
+    if (accepted) {
+      // Capture only the original submission fields and immutable sent email.
+      // No drafts, private notes, internal reminders or provider credentials.
+      return {
+        id: parent.id,
+        createdAt: parent.created_at.toISOString(),
+        name: parent.name,
+        email: parent.email,
+        company: parent.company,
+        enquiryRoute: parent.enquiry_route,
+        businessWebsite: parent.business_website,
+        currentTools: parent.current_tools,
+        area: parent.area,
+        teamSize: parent.team_size,
+        message: parent.message,
+        assessment: parent.assessment,
+        privacyNoticeVersion: parent.privacy_notice_version,
+        privacyAcknowledged: true,
+        conversation: {
+          firstReply: {
+            id: row.id,
+            direction: "outbound",
+            from: row.payload.from,
+            to: row.payload.to,
+            replyTo: row.payload.replyTo,
+            subject: row.payload.subject,
+            message: row.payload.text,
+            acceptedAt: updated.rows[0].accepted_at!.toISOString(),
+          },
+          followUps: [],
+        },
+      } satisfies FirstReplyWebhookPayload;
+    }
   });
+  // Only a newly accepted and committed delivery schedules a notification.
+  // An already accepted delivery returned above; repeated clicks never replay it.
+  if (notification && onAccepted) {
+    try {
+      await onAccepted(notification);
+    } catch {
+      console.error("First reply webhook scheduling failed", {
+        id,
+        deliveryId,
+      });
+    }
+  }
   return getReplyDelivery(id);
 }

@@ -58,6 +58,7 @@ jobs:
         shell: bash
         env:
           N8N_ENQUIRY_WEBHOOK_URL: http://127.0.0.1:45679/test-enquiry
+          N8N_FIRST_REPLY_WEBHOOK_URL: http://127.0.0.1:45680/test-first-reply
           GA4_ENABLED: "true"
           GA4_MEASUREMENT_ID: G-TEST123456
           GA4_API_SECRET: fixture-api-secret

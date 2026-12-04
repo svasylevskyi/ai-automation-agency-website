@@ -16,6 +16,10 @@ import { checkRetention } from "./retention.mjs";
 import { checkProspect } from "./prospect.mjs";
 import { checkReplyDraftCallback } from "./reply-draft-callback.mjs";
 import { listenForEnquiryWebhooks } from "./enquiry-webhook.mjs";
+import {
+  listenForFirstReplyWebhooks,
+  checkFirstReplyWebhooks,
+} from "./first-reply-webhook.mjs";
 import { checkServiceEnquiry } from "./service-enquiry.mjs";
 import { checkAnalyticsEnquiries } from "./ga4-enquiries.mjs";
 import { checkResendMail } from "./resend-mail.mjs";
@@ -62,6 +66,7 @@ async function signIn(pwd = password) {
   return response;
 }
 const webhookProbe = await listenForEnquiryWebhooks();
+const firstReplyProbe = await listenForFirstReplyWebhooks();
 try {
   const health = await call("/api/health");
   status(health, 200);
@@ -488,7 +493,13 @@ try {
   const prospectChecks = await checkProspect({ call, status, db });
   checks += prospectChecks;
   checks += await checkReplyDraftCallback({ call, status, db });
-  checks += await checkApprovedReplies({ call, status, db });
+  checks += await checkApprovedReplies({ call, status, db, firstReplyProbe });
+  checks += await checkFirstReplyWebhooks({
+    call,
+    status,
+    db,
+    probe: firstReplyProbe,
+  });
   const retentionChecks = await checkRetention({ call, status, db });
   checks += retentionChecks;
   // A mail outage must not lose the saved enquiry; retry is idempotent once sent.
@@ -768,6 +779,7 @@ try {
     JSON.stringify(saved.data),
   ]);
   await webhookProbe?.check();
+  checks += (await firstReplyProbe?.check()) ?? 0;
   checks += await checkResendMail({ db });
   await checkAnalyticsEnquiries({ call, status, db });
   console.log(
@@ -775,5 +787,6 @@ try {
   );
 } finally {
   await webhookProbe?.close();
+  await firstReplyProbe?.close();
   await db().end();
 }
