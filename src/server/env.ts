@@ -22,6 +22,7 @@ const schema = z.object({
   NOTIFICATION_EMAIL: z.email().default("owner@example.test"),
   INDEX_SITE: z.enum(["true", "false"]).default("false"),
   N8N_ENQUIRY_WEBHOOK_URL: z.string().trim().default(""),
+  N8N_FIRST_REPLY_WEBHOOK_URL: z.string().trim().default(""),
   N8N_REPLY_DRAFT_TOKEN: z.string().max(128).default(""),
   PROSPECT_AUTOMATION_ENABLED: z.enum(["true", "false"]).default("false"),
   PROSPECT_AUTOMATION_TOKEN: z.string().max(128).default(""),

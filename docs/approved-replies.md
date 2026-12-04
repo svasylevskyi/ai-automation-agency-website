@@ -2,6 +2,8 @@
 
 The owner can send one reviewed first reply per enquiry from the existing prospect assistant. n8n still prepares drafts only. No worker, schedule, page load, preview or “Mark ready” action sends a prospect reply.
 
+After provider acceptance is saved, the optional [first-reply webhook](first-reply-webhook.md) can notify a separate n8n workflow with the enquiry and approved message. Set `N8N_FIRST_REPLY_WEBHOOK_URL` to enable it. This does not change the owner sending flow or the existing enquiry-submission webhook.
+
 ## Owner flow
 
 1. Open an enquiry and review the original message and prepared reply. Edit the greeting, wording and sign-off; replace `[Your name]` or other placeholders.

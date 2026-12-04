@@ -9,7 +9,7 @@ import { saveReplyDraft } from "../../src/server/prospect.ts";
 import { updateEnquiry } from "../../src/server/enquiries.ts";
 import { warsawToday } from "../../src/lib/follow-up.ts";
 
-export async function checkApprovedReplies({ call, status, db }) {
+export async function checkApprovedReplies({ call, status, db, firstReplyProbe }) {
   let checks = 0;
   const equal = (actual, expected) => {
     assert.deepEqual(actual, expected);
@@ -24,6 +24,24 @@ export async function checkApprovedReplies({ call, status, db }) {
     checks++;
   };
   const ids = [];
+  const acceptedEvents = [];
+  const onAccepted = async (event) => {
+    // This pool query is outside the sending transaction. A hook invoked
+    // before COMMIT would observe the older sending state and fail the test.
+    const stored = (
+      await db().query("SELECT * FROM reply_deliveries WHERE id=$1", [
+        event.conversation.firstReply.id,
+      ])
+    ).rows[0];
+    equal(stored.status, "accepted");
+    equal(
+      event.conversation.firstReply.acceptedAt,
+      stored.accepted_at.toISOString(),
+    );
+    equal(event.conversation.firstReply.message, stored.payload.text);
+    equal(event.conversation.followUps, []);
+    acceptedEvents.push(event);
+  };
   const body =
     "Hello Alex,\n\nWhich enquiry source should we review first?\n\nBest regards,\nStepan";
   async function fixture() {
@@ -180,6 +198,7 @@ export async function checkApprovedReplies({ call, status, db }) {
       ),
       400,
     );
+    await firstReplyProbe?.expect(id, 0);
     // Concurrent authenticated clicks must produce exactly one SMTP acceptance.
     const pair = await Promise.all(
       [1, 2].map(() =>
@@ -196,6 +215,7 @@ export async function checkApprovedReplies({ call, status, db }) {
     equal(delivery.status, "accepted");
     equal(delivery.attempts, 1);
     equal(delivery.followUpOutcome, "applied");
+    await firstReplyProbe?.expect(id);
     let parent = (
       await db().query(
         "SELECT status,next_action,follow_up_on::text AS date FROM enquiries WHERE id=$1",
@@ -217,6 +237,7 @@ export async function checkApprovedReplies({ call, status, db }) {
       200,
     );
     equal((await getReplyDelivery(id)).attempts, 1);
+    await firstReplyProbe?.expect(id);
     equal(
       (
         await db().query(
@@ -259,13 +280,13 @@ export async function checkApprovedReplies({ call, status, db }) {
       ready: true,
       version: 1,
     });
-    await rejects(() => sendReply(stale, stalePreview.id), 409);
+    await rejects(() => sendReply(stale, stalePreview.id, onAccepted), 409);
     stalePreview = await previewReply(stale, { ...input, reviewVersion: 2 });
     await db().query(
       "UPDATE reply_deliveries SET created_at=now()-interval '16 minutes' WHERE enquiry_id=$1",
       [stale],
     );
-    await rejects(() => sendReply(stale, stalePreview.id), 409);
+    await rejects(() => sendReply(stale, stalePreview.id, onAccepted), 409);
     stalePreview = await previewReply(stale, { ...input, reviewVersion: 2 });
     await updateEnquiry(stale, {
       version: 1,
@@ -274,7 +295,8 @@ export async function checkApprovedReplies({ call, status, db }) {
       nextAction: "",
       followUpDate: null,
     });
-    await rejects(() => sendReply(stale, stalePreview.id), 409);
+    await rejects(() => sendReply(stale, stalePreview.id, onAccepted), 409);
+    equal(acceptedEvents.length, 0);
 
     // Resend uses only a fake transport. No real credentials or external sends.
     Object.assign(process.env, {
@@ -299,8 +321,9 @@ export async function checkApprovedReplies({ call, status, db }) {
     };
     const retryId = await fixture();
     const retryPreview = await previewReply(retryId, input);
-    let retry = await sendReply(retryId, retryPreview.id);
+    let retry = await sendReply(retryId, retryPreview.id, onAccepted);
     equal(retry.status, "unconfirmed");
+    equal(acceptedEvents.length, 0);
     equal(retry.retryAllowed, true);
     equal(
       (await db().query("SELECT status FROM enquiries WHERE id=$1", [retryId]))
@@ -322,10 +345,21 @@ export async function checkApprovedReplies({ call, status, db }) {
     });
     process.env.MAIL_FROM = "different@mail.get-automated.ai";
     fail = false;
-    retry = await sendReply(retryId, retryPreview.id);
+    retry = await sendReply(retryId, retryPreview.id, onAccepted);
     equal(retry.status, "accepted");
     equal(retry.followUpOutcome, "not_applied");
     equal(requests[1], requests[0]);
+    equal(acceptedEvents.length, 1);
+    equal(acceptedEvents[0].conversation.firstReply, {
+      id: retryPreview.id,
+      direction: "outbound",
+      from: retryPreview.from,
+      to: retryPreview.to,
+      replyTo: retryPreview.replyTo,
+      subject: retryPreview.subject,
+      message: retryPreview.text,
+      acceptedAt: retry.acceptedAt,
+    });
     equal(
       (
         await db().query("SELECT next_action FROM enquiries WHERE id=$1", [
@@ -334,8 +368,9 @@ export async function checkApprovedReplies({ call, status, db }) {
       ).rows[0].next_action,
       "Newer action",
     );
-    await sendReply(retryId, retryPreview.id);
+    await sendReply(retryId, retryPreview.id, onAccepted);
     equal(requests.length, 2);
+    equal(acceptedEvents.length, 1);
 
     const parallelId = await fixture();
     const parallelPreview = await previewReply(parallelId, {
@@ -343,12 +378,13 @@ export async function checkApprovedReplies({ call, status, db }) {
       followUp: null,
     });
     await Promise.all([
-      sendReply(parallelId, parallelPreview.id),
-      sendReply(parallelId, parallelPreview.id),
+      sendReply(parallelId, parallelPreview.id, onAccepted),
+      sendReply(parallelId, parallelPreview.id, onAccepted),
     ]);
     equal(requests.length, 3);
     equal((await getReplyDelivery(parallelId)).attempts, 1);
     equal((await getReplyDelivery(parallelId)).followUpOutcome, "none");
+    equal(acceptedEvents.length, 2);
 
     const interruptedId = await fixture();
     const interrupted = await previewReply(interruptedId, input);
@@ -358,8 +394,12 @@ export async function checkApprovedReplies({ call, status, db }) {
       [interruptedId],
     );
     verify((await getReplyDelivery(interruptedId)).retryAllowed);
-    equal((await sendReply(interruptedId, interrupted.id)).status, "accepted");
+    equal(
+      (await sendReply(interruptedId, interrupted.id, onAccepted)).status,
+      "accepted",
+    );
     equal(requests.length, 4);
+    equal(acceptedEvents.length, 3);
 
     const expiredId = await fixture();
     const expired = await previewReply(expiredId, input);
@@ -369,20 +409,45 @@ export async function checkApprovedReplies({ call, status, db }) {
       [expiredId],
     );
     equal((await getReplyDelivery(expiredId)).retryAllowed, false);
-    await rejects(() => sendReply(expiredId, expired.id), 409);
+    await rejects(() => sendReply(expiredId, expired.id, onAccepted), 409);
     equal(requests.length, 4);
     await db().query(
       "UPDATE reply_deliveries SET first_attempt_at=now(),attempts=5 WHERE enquiry_id=$1",
       [expiredId],
     );
-    await rejects(() => sendReply(expiredId, expired.id), 409);
+    await rejects(() => sendReply(expiredId, expired.id, onAccepted), 409);
     await db().query(
       "UPDATE reply_deliveries SET provider='smtp',attempts=1 WHERE enquiry_id=$1",
       [expiredId],
     );
     process.env.MAIL_PROVIDER = "smtp";
-    await rejects(() => sendReply(expiredId, expired.id), 409);
+    await rejects(() => sendReply(expiredId, expired.id, onAccepted), 409);
     equal(requests.length, 4);
+    equal(acceptedEvents.length, 3);
+
+    // A failure scheduling the independent webhook must not change a successful
+    // email result or make an accepted delivery eligible for another send.
+    process.env.MAIL_PROVIDER = "resend";
+    const failedHookId = await fixture();
+    const failedHookPreview = await previewReply(failedHookId, input);
+    let hookCalls = 0;
+    const failedHook = await sendReply(
+      failedHookId,
+      failedHookPreview.id,
+      async () => {
+        hookCalls++;
+        throw new Error("Synthetic webhook scheduling failure");
+      },
+    );
+    equal(failedHook.status, "accepted");
+    equal(hookCalls, 1);
+    equal(requests.length, 5);
+    equal(
+      (await sendReply(failedHookId, failedHookPreview.id, onAccepted)).status,
+      "accepted",
+    );
+    equal(requests.length, 5);
+    equal(acceptedEvents.length, 3);
 
     await db().query("DELETE FROM enquiries WHERE id=$1", [parallelId]);
     equal(await getReplyDelivery(parallelId), null);
