@@ -63,6 +63,8 @@ For production, follow [Google Workspace + Resend setup](docs/email-setup.md). S
 
 ## Prospect assistant
 
+The **[webhook first-email draft callback](docs/enquiry-reply-drafts.md)** accepts the existing workflow's `{ enquiryId, message }` payload at `POST https://get-automated.ai/api/automation/prospects/reply-draft` and places it in the owner review editor. Configure the separate `N8N_REPLY_DRAFT_TOKEN` and the HTTP node's Header Auth credential; polling is not required. The workflow export and submission webhook are unchanged.
+
 The optional **[n8n prospect assistant](docs/prospect-assistant-setup.md)** adds a reliable queue, rule-based brief and reply draft to each enquiry's admin page. Replies remain under owner control. The guide includes a Windows pilot without Docker and an importable workflow; the integration is disabled by default.
 
 **[Reviewed first replies](docs/approved-replies.md)** can be previewed and explicitly sent from the owner inbox, with a frozen delivery record and an optional follow-up reminder. n8n never sends them. For launch on the existing server, follow the **[production cutover and test-data cleanup guide](docs/production-cutover.md)**.

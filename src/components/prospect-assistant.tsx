@@ -10,6 +10,7 @@ export function ProspectAssistant({
   version,
   closed,
   enabled,
+  callbackEnabled = false,
   job,
   delivery = null,
 }: {
@@ -17,6 +18,7 @@ export function ProspectAssistant({
   version: number;
   closed: boolean;
   enabled: boolean;
+  callbackEnabled?: boolean;
   job: ProspectJob | null;
   delivery?: ReplyDelivery | null;
 }) {
@@ -24,6 +26,7 @@ export function ProspectAssistant({
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState("");
   const canQueue = !job || ["failed", "cancelled"].includes(job.status);
+  const replyOnly = job?.result?.method === "webhook-reply-v1";
   async function queue() {
     setPending(true);
     setFeedback("");
@@ -56,7 +59,7 @@ export function ProspectAssistant({
         requires your explicit approval of the email preview. Follow-up
         reminders are optional.
       </p>
-      {!enabled && (
+      {!enabled && !callbackEnabled && (
         <p className="notice">
           Automation is paused. Enable it in the server configuration after
           connecting n8n.
@@ -64,37 +67,55 @@ export function ProspectAssistant({
       )}
       <p>
         <strong>
-          {job ? prospectStatusLabels[job.status] : "No brief requested"}
+          {replyOnly
+            ? "Reply draft received"
+            : job
+              ? prospectStatusLabels[job.status]
+              : callbackEnabled
+                ? "No reply draft received"
+                : "No brief requested"}
         </strong>
-        {job && ` · ${job.attempts} of 5 processing attempts`}
+        {job && !replyOnly && ` · ${job.attempts} of 5 processing attempts`}
       </p>
+      {!job && callbackEnabled && !closed && (
+        <p className="privacy-note">
+          Drafts returned by n8n appear here for review. Refresh after the
+          workflow finishes.
+        </p>
+      )}
       {job && (
         <p className="privacy-note">
-          Requested{" "}
-          {new Date(job.createdAt).toLocaleString("en-GB", {
+          {replyOnly ? "Received" : "Requested"}{" "}
+          {new Date(
+            replyOnly ? job.completedAt ?? job.createdAt : job.createdAt,
+          ).toLocaleString("en-GB", {
             timeZone: "Europe/Warsaw",
           })}{" "}
           (Warsaw).
-          {job.completedAt &&
+          {!replyOnly && job.completedAt &&
             ` Prepared ${new Date(job.completedAt).toLocaleString("en-GB", { timeZone: "Europe/Warsaw" })} (Warsaw).`}
         </p>
       )}
       {job?.result && (
         <>
-          <p className="privacy-note">
-            The brief, discovery questions and suggested next action use rules
-            based on the submitted enquiry.
-          </p>
-          <h3>Prospect brief</h3>
-          <p className="enquiry-message">{job.result.brief}</p>
-          <h3>Discovery questions</h3>
-          <ul>
-            {job.result.discoveryQuestions.map((question, index) => (
-              <li key={index}>{question}</li>
-            ))}
-          </ul>
-          <h3>Suggested next action</h3>
-          <p>{job.result.nextAction}</p>
+          {job.result.method === "rules-v1" && (
+            <>
+              <p className="privacy-note">
+                The brief, discovery questions and suggested next action use rules
+                based on the submitted enquiry.
+              </p>
+              <h3>Prospect brief</h3>
+              <p className="enquiry-message">{job.result.brief}</p>
+              <h3>Discovery questions</h3>
+              <ul>
+                {job.result.discoveryQuestions.map((question, index) => (
+                  <li key={index}>{question}</li>
+                ))}
+              </ul>
+              <h3>Suggested next action</h3>
+              <p>{job.result.nextAction}</p>
+            </>
+          )}
           <ReplyDraftEditor
             key={id}
             id={id}
@@ -109,7 +130,7 @@ export function ProspectAssistant({
       )}
       {closed && (
         <p className="privacy-note">
-          This enquiry is closed. Reopen it before requesting a brief.
+          This enquiry is closed. Reopen it before sending a reply.
         </p>
       )}
       {enabled && !closed && canQueue && (

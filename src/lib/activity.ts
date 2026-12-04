@@ -2,6 +2,7 @@ import { statuses } from "./validation";
 import { formatFollowUpDate } from "./follow-up";
 
 type Details = {
+  source?: string;
   from?: keyof typeof statuses;
   to?: keyof typeof statuses;
   action?: string;
@@ -33,7 +34,9 @@ export function describeActivity(kind: string, details: Details) {
     case "prospect_queued":
       return "Prospect brief queued for n8n. No customer email scheduled.";
     case "prospect_prepared":
-      return "Prospect brief and reply draft prepared for owner review. No customer email sent.";
+      return details.source === "webhook"
+        ? "First email draft received from n8n for owner review. No customer email sent."
+        : "Prospect brief and reply draft prepared for owner review. No customer email sent.";
     case "reply_draft_saved":
       return "Reply saved as a draft.";
     case "reply_draft_ready":

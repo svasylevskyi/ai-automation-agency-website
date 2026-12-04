@@ -22,6 +22,7 @@ const schema = z.object({
   NOTIFICATION_EMAIL: z.email().default("owner@example.test"),
   INDEX_SITE: z.enum(["true", "false"]).default("false"),
   N8N_ENQUIRY_WEBHOOK_URL: z.string().trim().default(""),
+  N8N_REPLY_DRAFT_TOKEN: z.string().max(128).default(""),
   PROSPECT_AUTOMATION_ENABLED: z.enum(["true", "false"]).default("false"),
   PROSPECT_AUTOMATION_TOKEN: z.string().max(128).default(""),
   TRUSTED_IP_HEADER: z
@@ -57,6 +58,13 @@ export function env(source: NodeJS.ProcessEnv = process.env) {
         );
     }
   }
+  if (
+    result.data.N8N_REPLY_DRAFT_TOKEN &&
+    !/^[A-Za-z0-9_-]{43,128}$/.test(result.data.N8N_REPLY_DRAFT_TOKEN)
+  )
+    throw new Error(
+      "Set a unique random N8N_REPLY_DRAFT_TOKEN to enable reply draft callbacks.",
+    );
   if (
     result.data.PROSPECT_AUTOMATION_ENABLED === "true" &&
     !/^[A-Za-z0-9_-]{43,128}$/.test(result.data.PROSPECT_AUTOMATION_TOKEN)

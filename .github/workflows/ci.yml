@@ -49,7 +49,7 @@ jobs:
           python3 -m unittest discover -s tests/deploy -v
       - run: npm ci
       - name: Generate ephemeral test secret
-        run: node -e "for (const key of ['BETTER_AUTH_SECRET','PROSPECT_AUTOMATION_TOKEN']) require('fs').appendFileSync(process.env.GITHUB_ENV, key + '=' + require('crypto').randomBytes(48).toString('base64url') + '\n')"
+        run: node -e "for (const key of ['BETTER_AUTH_SECRET','PROSPECT_AUTOMATION_TOKEN','N8N_REPLY_DRAFT_TOKEN']) require('fs').appendFileSync(process.env.GITHUB_ENV, key + '=' + require('crypto').randomBytes(48).toString('base64url') + '\n')"
       - run: npm run db:migrate
       - name: Check migration repeatability
         run: npm run db:migrate

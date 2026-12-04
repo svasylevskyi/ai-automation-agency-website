@@ -14,6 +14,7 @@ import { checkInboxStatus } from "./inbox-status.mjs";
 import { checkFollowUp } from "./follow-up.mjs";
 import { checkRetention } from "./retention.mjs";
 import { checkProspect } from "./prospect.mjs";
+import { checkReplyDraftCallback } from "./reply-draft-callback.mjs";
 import { listenForEnquiryWebhooks } from "./enquiry-webhook.mjs";
 import { checkServiceEnquiry } from "./service-enquiry.mjs";
 import { checkAnalyticsEnquiries } from "./ga4-enquiries.mjs";
@@ -486,6 +487,7 @@ try {
   checks += followUpChecks;
   const prospectChecks = await checkProspect({ call, status, db });
   checks += prospectChecks;
+  checks += await checkReplyDraftCallback({ call, status, db });
   checks += await checkApprovedReplies({ call, status, db });
   const retentionChecks = await checkRetention({ call, status, db });
   checks += retentionChecks;

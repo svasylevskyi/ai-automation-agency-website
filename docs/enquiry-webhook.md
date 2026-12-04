@@ -1,5 +1,7 @@
 # Enquiry submission webhook
 
+To return the generated first-email draft to admin, use the separate [reply-draft callback](enquiry-reply-drafts.md): `POST https://get-automated.ai/api/automation/prospects/reply-draft`. It accepts `{ enquiryId, message }` with a dedicated bearer credential. The outbound submission event described below is unchanged.
+
 Set `N8N_ENQUIRY_WEBHOOK_URL` to the production URL of your n8n Webhook trigger configured for **POST**. On Hetzner, edit `/etc/agency/site.env` and run `sudo systemctl restart agency-web.service`. For local development, use `.env.local` and restart the website. A blank or missing URL disables delivery. Use a URL reachable from the website server. Use HTTPS for a remote receiver.
 
 ```dotenv

@@ -74,6 +74,71 @@ test("assistant respects paused/closed states and surfaces a queue conflict with
     globalThis.fetch = originalFetch;
   }
 });
+test("webhook drafts use the existing review editor without claiming a brief or automatic approval", async () => {
+  const callbackCalls = [];
+  const original = 'Hello Alex,\n\nCould you describe one enquiry? <img src=x onerror="alert(1)">\n\n[Your name]';
+  const job = {
+    status: "completed",
+    attempts: 0,
+    createdAt: "2026-12-04T10:00:00Z",
+    completedAt: "2026-12-04T10:00:05Z",
+    result: {
+      method: "webhook-reply-v1",
+      replyDraft: original,
+      replySource: "ai",
+    },
+    review: { text: null, ready: false, version: 0 },
+  };
+  globalThis.fetch = async (url, options) => {
+    callbackCalls.push({ url, ...options });
+    const body = JSON.parse(options.body);
+    return Response.json({ text: body.text, ready: body.ready, version: 1 });
+  };
+  try {
+    await render({ enabled: false, callbackEnabled: true });
+    assert.match(document.body.textContent, /No reply draft received/);
+    assert.doesNotMatch(document.body.textContent, /Automation is paused/);
+    assert.equal(button("Prepare brief"), undefined);
+
+    await render({ enabled: false, callbackEnabled: true, job });
+    assert.match(document.body.textContent, /Reply draft received/);
+    assert.match(document.body.textContent, /Draft ready for review/);
+    assert.match(document.body.textContent, /Original draft source · AI-assisted/);
+    assert.doesNotMatch(
+      document.body.textContent,
+      /Prospect brief|Discovery questions|Suggested next action|processing attempts|use rules|Automation is paused/,
+    );
+    assert.equal(document.querySelector("img"), null);
+    const textarea = document.querySelector("textarea");
+    assert.equal(textarea.value, original);
+    assert.equal(textarea.readOnly, false);
+    assert.equal(button("Preview email").disabled, true);
+    assert.equal(button("Send reply"), undefined);
+    assert.equal(callbackCalls.length, 0);
+
+    const revised = "Hello Alex,\n\nWhich enquiry source should we review first?\n\nStepan";
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")
+        .set.call(textarea, revised);
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => button("Mark ready to send").click());
+    assert.equal(callbackCalls.length, 1);
+    assert.equal(callbackCalls[0].url, "/api/admin/enquiries/fixture/prospect/reply-draft");
+    assert.equal(callbackCalls[0].method, "PATCH");
+    assert.deepEqual(JSON.parse(callbackCalls[0].body), {
+      text: revised,
+      ready: true,
+      version: 0,
+    });
+    assert.equal(button("Preview email").disabled, false);
+    assert.equal(button("Send reply"), undefined);
+    assert.equal(document.querySelector(".reply-draft-editor details p").textContent, original);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await render({ job: null });
+  }
+});
 test("copying a draft uses the clipboard only, renders untrusted text safely and falls back to selection", async () => {
   const result = prepareProspect({
     enquiry: { area: "other", teamSize: "small", message: "", company: "" },
