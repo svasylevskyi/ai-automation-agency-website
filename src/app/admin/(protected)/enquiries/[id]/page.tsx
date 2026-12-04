@@ -7,6 +7,7 @@ import { EnquiryEditor } from "@/components/enquiry-editor";
 import { EnquiryActivity } from "@/components/enquiry-activity";
 import { ProspectAssistant } from "@/components/prospect-assistant";
 import { getProspectJob, prospectEnabled } from "@/server/prospect";
+import { replyDraftCallbackEnabled } from "@/server/enquiry-reply-drafts";
 import { getReplyDelivery } from "@/server/reply-delivery";
 import {
   AssessmentSummary,
@@ -120,6 +121,7 @@ export default async function Enquiry({
           version={item.version}
           closed={item.status === "closed"}
           enabled={prospectEnabled()}
+          callbackEnabled={replyDraftCallbackEnabled()}
           job={await getProspectJob(item.id)}
           delivery={await getReplyDelivery(item.id)}
         />

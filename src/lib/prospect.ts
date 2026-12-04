@@ -30,7 +30,22 @@ export const prospectCompletionSchema = z
     result: prospectResultSchema,
   })
   .strict();
-export type ProspectResult = z.infer<typeof prospectResultSchema>;
+// The submission webhook's reply-only workflow returns no job lease or brief.
+export const enquiryReplyDraftSchema = z
+  .object({
+    enquiryId: z.uuid(),
+    message: prospectResultSchema.shape.replyDraft,
+  })
+  .strict();
+export type EnquiryReplyDraft = z.infer<typeof enquiryReplyDraftSchema>;
+export type WebhookReplyResult = {
+  method: "webhook-reply-v1";
+  replyDraft: string;
+  replySource: "ai";
+};
+export type ProspectResult =
+  | z.infer<typeof prospectResultSchema>
+  | WebhookReplyResult;
 export const replyDraftUpdateSchema = z
   .object({
     text: z
