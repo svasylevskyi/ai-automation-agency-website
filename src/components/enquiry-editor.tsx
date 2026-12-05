@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { statuses, enquiryUpdateSchema } from "@/lib/validation";
 import { deliveryLabels } from "@/lib/follow-up";
@@ -54,6 +54,33 @@ export function EnquiryEditor(props: Props) {
     (key) =>
       form[key as keyof typeof form] !== saved[key as keyof typeof saved],
   );
+  const newerSavedDetails = props.version > version;
+  useEffect(() => {
+    // A server refresh may include an n8n callback or another tab's changes.
+    // Only a clean form can adopt it; edits keep their original version so a
+    // stale save cannot overwrite those newer details.
+    if (!newerSavedDetails || pending || dirty) return;
+    const refreshed = {
+      status: props.status,
+      notes: props.notes,
+      nextAction: props.nextAction,
+      followUpDate: props.followUpDate ?? "",
+    };
+    setForm(refreshed);
+    setSaved(refreshed);
+    setVersion(props.version);
+    setMessage("");
+    setError(false);
+  }, [
+    newerSavedDetails,
+    pending,
+    dirty,
+    props.status,
+    props.notes,
+    props.nextAction,
+    props.followUpDate,
+    props.version,
+  ]);
   const url = `/api/admin/enquiries/${props.id}`;
   function field(key: keyof typeof form, value: string) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -116,6 +143,12 @@ export function EnquiryEditor(props: Props) {
   return (
     <div className="admin-card enquiry-editor">
       <h2>Follow-up</h2>
+      {newerSavedDetails && dirty && (
+        <p className="notice" role="status">
+          This enquiry has newer saved details. Your unsaved edits are kept here.
+          Copy them, then reload the page to review the latest details.
+        </p>
+      )}
       <form className="follow-up-form" onSubmit={save}>
         <fieldset disabled={pending}>
           <label className="field">

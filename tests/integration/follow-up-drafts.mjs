@@ -111,7 +111,7 @@ export async function checkFollowUpDrafts({ call, status, db, probe }) {
   });
   async function state(enquiryId) {
     const [parent, first, job, drafts, deliveries, activity] = await Promise.all([
-      db().query("SELECT * FROM enquiries WHERE id=$1", [enquiryId]),
+      db().query("SELECT *,follow_up_on::text AS due_date FROM enquiries WHERE id=$1", [enquiryId]),
       db().query("SELECT * FROM reply_deliveries WHERE enquiry_id=$1", [enquiryId]),
       db().query("SELECT * FROM prospect_jobs WHERE enquiry_id=$1", [enquiryId]),
       db().query("SELECT * FROM follow_up_drafts WHERE enquiry_id=$1 ORDER BY number", [enquiryId]),
@@ -144,13 +144,28 @@ export async function checkFollowUpDrafts({ call, status, db, probe }) {
     status(await callback({ ...input, message: "A different generated draft." }), 409);
     equal(await state(input.enquiryId), before);
   }
+  async function attentionRows() {
+    const rows = new Map();
+    let path = "/admin?view=attention";
+    while (path) {
+      const response = await call(path, "GET", undefined, true);
+      status(response, 200);
+      const document = new JSDOM(await response.text()).window.document;
+      for (const row of document.querySelectorAll("a.enquiry-row"))
+        rows.set(row.getAttribute("href").split("/").at(-1), row.textContent);
+      path = [...document.querySelectorAll(".pagination a")]
+        .find((link) => link.textContent.startsWith("Next"))?.getAttribute("href");
+    }
+    return rows;
+  }
   const originalFetch = globalThis.fetch;
   const keys = ["MAIL_PROVIDER", "MAIL_FROM", "RESEND_API_KEY", "NOTIFICATION_EMAIL"];
   const originalEnv = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   try {
-    const item = await fixture();
+    const item = await fixture("accepted", 1);
     const input = firstInput(item, `  ${original}\n `);
     const before = await state(item.id);
+    verify((await attentionRows()).has(item.id));
     status(await callback(input, { token: null }), 401);
     status(await callback(input, { token: "wrong" }), 401);
     status(await callback(input, { token: process.env.PROSPECT_AUTOMATION_TOKEN }), 401);
@@ -163,6 +178,8 @@ export async function checkFollowUpDrafts({ call, status, db, probe }) {
       ...[0, 4, 1.5, "1"].map((followUpNumber) => ({ ...input, followUpNumber })),
       { ...input, intendedSendAt: "2026-12-07T10:00:00" },
       { ...input, intendedSendAt: "not-a-date" },
+      { ...input, intendedSendAt: "2100-01-01T12:00:00Z" },
+      { ...input, intendedSendAt: "2099-12-31T23:30:00Z" },
       { ...input, message: null }, { ...input, message: { reply: "Nested" } },
       { ...input, message: " \n " }, { ...input, message: "x".repeat(4001) },
       { ...input, message: "Invalid\0text" }, { ...input, message: "Invalid \ud800" },
@@ -183,7 +200,23 @@ export async function checkFollowUpDrafts({ call, status, db, probe }) {
 
     const draftId = await accepted(input);
     const received = await state(item.id);
-    equal(received.parent, before.parent);
+    const expectedDate = warsawToday(new Date(input.intendedSendAt));
+    equal(received.parent, {
+      ...before.parent,
+      next_action: "Follow up #1",
+      due_date: expectedDate,
+      follow_up_on: received.parent.follow_up_on,
+      notes: original,
+      version: before.parent.version + 1,
+      updated_at: received.parent.updated_at,
+    });
+    verify(received.parent.updated_at >= before.parent.updated_at);
+    equal(received.activity.filter((row) => row.kind === "notes_updated").length, 1);
+    equal(received.activity.filter((row) => row.kind === "follow_up_changed").map((row) => row.details), [{
+      before: { action: before.parent.next_action, date: before.parent.due_date },
+      after: { action: "Follow up #1", date: expectedDate },
+    }]);
+    verify(!JSON.stringify(received.activity).includes(original));
     equal(received.first, before.first);
     equal(received.job, before.job);
     equal(received.drafts.length, 1);
@@ -192,6 +225,16 @@ export async function checkFollowUpDrafts({ call, status, db, probe }) {
     equal(received.drafts[0].intended_send_at.toISOString(), input.intendedSendAt);
     equal([received.drafts[0].reply_text, received.drafts[0].reply_ready, received.drafts[0].reply_version], [null, false, 0]);
     equal(received.deliveries, []);
+    // The new callback version protects these fields from a previously open editor.
+    status(await call(`/api/admin/enquiries/${item.id}`, "PATCH", {
+      version: before.parent.version,
+      status: before.parent.status,
+      notes: "Stale owner notes",
+      nextAction: "Stale next action",
+      followUpDate: before.parent.due_date,
+    }, true), 409);
+    equal(await state(item.id), received);
+    equal((await attentionRows()).has(item.id), false);
     await unchangedReplay(input, draftId);
     // Equivalent timezone representations are the same schedule, not a conflict.
     const equivalentTime = new Date(new Date(input.intendedSendAt).getTime() + 3600000)
@@ -202,9 +245,13 @@ export async function checkFollowUpDrafts({ call, status, db, probe }) {
     const document = new JSDOM(await page.text()).window.document;
     verify(document.body.textContent.includes("Follow-up emails"));
     verify([...document.querySelectorAll("textarea")].some((node) => node.value === original));
+    equal(document.querySelector('[name="nextAction"]').value, "Follow up #1");
+    equal(document.querySelector('[name="followUpDate"]').value, expectedDate);
+    equal(document.querySelector('textarea[name="notes"]').value, original);
     equal(document.querySelector('img[src="x"]'), null);
 
     const base = `/api/admin/enquiries/${item.id}/follow-ups/${draftId}`;
+    const receivedPreview = { ...previewInput, enquiryVersion: received.parent.version };
     const edit = { text: original, ready: true, version: 0 };
     status(await call(base, "PATCH", edit), 401);
     status(await call(`${base}/preview`, "POST", previewInput), 401);
@@ -221,23 +268,23 @@ export async function checkFollowUpDrafts({ call, status, db, probe }) {
     for (const path of [base, `${base}/preview`, `${base}/send`])
       status(await call(path, path === base ? "PATCH" : "POST", {}, true, "https://attacker.test"), 403);
     status(await call(`/api/admin/enquiries/${other.id}/follow-ups/${draftId}`, "PATCH", edit, true), 404);
-    status(await call(`${base}/preview`, "POST", previewInput, true), 409);
+    status(await call(`${base}/preview`, "POST", receivedPreview, true), 409);
     let response = await call(base, "PATCH", edit, true);
     status(response, 200);
     equal(await response.json(), { ...edit, version: 1 });
-    status(await call(`${base}/preview`, "POST", previewInput, true), 400);
+    status(await call(`${base}/preview`, "POST", receivedPreview, true), 400);
     response = await call(base, "PATCH", { text: edited, ready: false, version: 1 }, true);
     status(response, 200);
     equal(await response.json(), { text: edited, ready: false, version: 2 });
-    status(await call(`${base}/preview`, "POST", { ...previewInput, reviewVersion: 2 }, true), 409);
+    status(await call(`${base}/preview`, "POST", { ...receivedPreview, reviewVersion: 2 }, true), 409);
     response = await call(base, "PATCH", { text: edited, ready: true, version: 2 }, true);
     status(response, 200);
     equal(await response.json(), { text: edited, ready: true, version: 3 });
     await unchangedReplay(input, draftId);
     status(await call(base, "PATCH", { text: "Stale edit", ready: true, version: 2 }, true), 409);
-    status(await call(`${base}/preview`, "POST", previewInput, true), 409);
-    const readyPreview = { ...previewInput, reviewVersion: 3 };
-    status(await call(`${base}/preview`, "POST", { ...readyPreview, enquiryVersion: 2 }, true), 409);
+    status(await call(`${base}/preview`, "POST", receivedPreview, true), 409);
+    const readyPreview = { ...receivedPreview, reviewVersion: 3 };
+    status(await call(`${base}/preview`, "POST", { ...readyPreview, enquiryVersion: before.parent.version }, true), 409);
     status(await call(`${base}/preview`, "POST", { ...readyPreview, to: "different@example.test" }, true), 400);
     status(await call(`${base}/preview`, "POST", { ...readyPreview, followUp: { action: "Unexpected reminder", date: warsawToday() } }, true), 400);
     response = await call(`${base}/preview`, "POST", readyPreview, true);
@@ -291,8 +338,9 @@ export async function checkFollowUpDrafts({ call, status, db, probe }) {
     status(await call(`${base}/preview`, "POST", { ...readyPreview, reviewVersion: 4 }, true), 409);
     await unchangedReplay(input, draftId);
     equal((await state(item.id)).first, before.first);
-    equal((await state(item.id)).parent.next_action, before.parent.next_action);
-    equal((await state(item.id)).parent.follow_up_on, before.parent.follow_up_on);
+    equal((await state(item.id)).parent.next_action, received.parent.next_action);
+    equal((await state(item.id)).parent.due_date, received.parent.due_date);
+    equal((await state(item.id)).parent.notes, original);
 
     const sentIds = [delivery.id];
     for (const number of [2, 3]) {
@@ -307,7 +355,14 @@ export async function checkFollowUpDrafts({ call, status, db, probe }) {
         message: `Hello Alex,\n\nReviewed follow-up ${number}.\n\nStepan`,
       };
       status(await callback({ ...body, previousMessageId: item.firstId }), 409);
+      const parentBeforeNext = (await state(item.id)).parent;
       const nextId = await accepted(body);
+      const nextState = await state(item.id);
+      equal(nextState.parent.next_action, `Follow up #${number}`);
+      equal(nextState.parent.due_date, warsawToday(intended));
+      equal(nextState.parent.notes, body.message);
+      equal(nextState.parent.version, parentBeforeNext.version + 1);
+      equal(nextState.parent.status, parentBeforeNext.status);
       const nextBase = `/api/admin/enquiries/${item.id}/follow-ups/${nextId}`;
       status(await call(nextBase, "PATCH", { text: body.message, ready: true, version: 0 }, true), 200);
       const version = (await state(item.id)).parent.version;
@@ -349,15 +404,65 @@ export async function checkFollowUpDrafts({ call, status, db, probe }) {
     const alternatives = await Promise.all(["One draft.", "A competing draft."].map((message) => callback(firstInput(different, message))));
     equal(alternatives.map((response) => response.status).sort(), [200, 409]);
     equal((await state(different.id)).drafts.length, 1);
+    equal((await state(different.id)).parent.version, 2);
+    equal((await state(different.id)).parent.notes, (await state(different.id)).drafts[0].original_message);
+
+    // The enquiry stores the Warsaw day, not the UTC day or the date written
+    // before an arbitrary request offset. The draft keeps the full instant.
+    for (const [intendedSendAt, expectedDay] of [
+      ["2026-01-15T23:30:00Z", "2026-01-16"],
+      ["2026-07-15T22:30:00Z", "2026-07-16"],
+      ["2026-07-16T00:30:00+05:00", "2026-07-15"],
+    ]) {
+      const boundary = await fixture();
+      await db().query("UPDATE reply_deliveries SET accepted_at='2020-01-01T12:00:00Z' WHERE id=$1", [boundary.firstId]);
+      await accepted({ ...firstInput(boundary, "A follow-up near a date boundary."), intendedSendAt });
+      const saved = await state(boundary.id);
+      equal(saved.parent.due_date, expectedDay);
+      equal(saved.drafts[0].intended_send_at.toISOString(), new Date(intendedSendAt).toISOString());
+    }
+
     const due = await fixture("accepted", 10);
-    await accepted(firstInput(due, "Already due drafts remain reviewable."));
+    const dueInput = firstInput(due, "Already due drafts remain reviewable.");
+    const dueId = await accepted(dueInput);
+    const dueToday = await fixture();
+    await accepted({
+      ...firstInput(dueToday, "Today's follow-up needs attention."),
+      intendedSendAt: `${warsawToday()}T12:00:00+01:00`,
+    });
+    const attention = await attentionRows();
+    verify(attention.get(due.id)?.includes("Follow up #1"));
+    verify(attention.get(due.id)?.includes("Overdue"));
+    verify(attention.get(dueToday.id)?.includes("Due today"));
+
+    // Retried deliveries must not restore generated notes over later owner
+    // changes or reopen an action that the owner already completed.
+    const dueBeforeEdit = (await state(due.id)).parent;
+    status(await call(`/api/admin/enquiries/${due.id}`, "PATCH", {
+      version: dueBeforeEdit.version,
+      status: "in_progress",
+      notes: "Owner notes written after receiving the draft.",
+      nextAction: "A different owner action",
+      followUpDate: warsawToday(),
+    }, true), 200);
+    await unchangedReplay(dueInput, dueId);
+    const dueBeforeCompletion = (await state(due.id)).parent;
+    status(await call(`/api/admin/enquiries/${due.id}/follow-up`, "POST", { version: dueBeforeCompletion.version }, true), 200);
+    await unchangedReplay(dueInput, dueId);
+    const dueAfterCompletion = (await state(due.id)).parent;
+    equal(dueAfterCompletion.next_action, "");
+    equal(dueAfterCompletion.due_date, null);
+    equal(dueAfterCompletion.notes, "Owner notes written after receiving the draft.");
+    equal((await attentionRows()).has(due.id), false);
+
     const closed = await fixture();
     const closedInput = firstInput(closed);
     const closedId = await accepted(closedInput);
     await updateFollowUpDraft(closed.id, closedId, { text: edited, ready: true, version: 0 });
-    const closedPreview = await previewFollowUp(closed.id, closedId, previewInput);
+    const closedVersion = (await state(closed.id)).parent.version;
+    const closedPreview = await previewFollowUp(closed.id, closedId, { ...previewInput, enquiryVersion: closedVersion });
     await updateEnquiry(closed.id, {
-      version: 1,
+      version: closedVersion,
       status: "closed",
       notes: "PRIVATE OWNER NOTE",
       nextAction: "",
@@ -401,8 +506,9 @@ export async function checkFollowUpDrafts({ call, status, db, probe }) {
       const parent = await fixture();
       const result = await saveFollowUpDraft(firstInput(parent, edited));
       await updateFollowUpDraft(parent.id, result.followUpId, { text: edited, ready: true, version: 0 });
-      const draftPreview = await previewFollowUp(parent.id, result.followUpId, previewInput);
-      return { ...parent, draftId: result.followUpId, preview: draftPreview };
+      const enquiryVersion = (await state(parent.id)).parent.version;
+      const draftPreview = await previewFollowUp(parent.id, result.followUpId, { ...previewInput, enquiryVersion });
+      return { ...parent, draftId: result.followUpId, preview: draftPreview, enquiryVersion };
     }
     const retry = await prepared();
     let result = await sendFollowUp(retry.id, retry.draftId, retry.preview.id, onAccepted);
@@ -417,7 +523,7 @@ export async function checkFollowUpDrafts({ call, status, db, probe }) {
     equal(requests[0].body.html, retry.preview.html);
     await rejects(() => updateFollowUpDraft(retry.id, retry.draftId, { text: "Changed", ready: true, version: 1 }), 409);
     await rejects(() => saveFollowUpDraft({ ...firstInput(retry), followUpNumber: 2, previousMessageId: retry.preview.id }), 409);
-    await updateEnquiry(retry.id, { version: 1, status: "in_progress", notes: "Changed owner note", nextAction: "New action", followUpDate: warsawToday() });
+    await updateEnquiry(retry.id, { version: retry.enquiryVersion, status: "in_progress", notes: "Changed owner note", nextAction: "New action", followUpDate: warsawToday() });
     process.env.MAIL_FROM = "different@mail.get-automated.ai";
     fail = false;
     result = await sendFollowUp(retry.id, retry.draftId, retry.preview.id, onAccepted);
@@ -433,8 +539,8 @@ export async function checkFollowUpDrafts({ call, status, db, probe }) {
     const stale = await prepared();
     await db().query("UPDATE follow_up_deliveries SET created_at=now()-interval '16 minutes' WHERE draft_id=$1", [stale.draftId]);
     await rejects(() => sendFollowUp(stale.id, stale.draftId, stale.preview.id, onAccepted), 409);
-    const refreshed = await previewFollowUp(stale.id, stale.draftId, previewInput);
-    await updateEnquiry(stale.id, { version: 1, status: "in_progress", notes: "New notes", nextAction: "Review", followUpDate: warsawToday() });
+    const refreshed = await previewFollowUp(stale.id, stale.draftId, { ...previewInput, enquiryVersion: stale.enquiryVersion });
+    await updateEnquiry(stale.id, { version: stale.enquiryVersion, status: "in_progress", notes: "New notes", nextAction: "Review", followUpDate: warsawToday() });
     await rejects(() => sendFollowUp(stale.id, stale.draftId, refreshed.id, onAccepted), 409);
     equal(requests.length, 2);
 

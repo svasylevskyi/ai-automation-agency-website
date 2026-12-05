@@ -68,6 +68,27 @@ async function submit() {
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
   );
 }
+const enquiry = (id) => ({
+  id,
+  status: "contacted",
+  notes: "Original notes",
+  version: 1,
+  nextAction: "Check the enquiry",
+  followUpDate: "2026-11-12",
+  notification: "sent",
+  confirmation: "sent",
+  confirmationAttempts: 1,
+});
+async function render(props) {
+  await act(async () => root.render(
+    createElement(
+      AppRouterContext.Provider,
+      { value: { refresh: () => refreshes++, push: () => {} } },
+      createElement(EnquiryEditor, { ...props, key: props.id }),
+    ),
+  ));
+}
+const value = (name) => document.querySelector(`[name="${name}"]`).value;
 try {
   await test("owner can schedule, complete, reschedule and retain unsaved edits on conflict", async () => {
     const props = {
@@ -132,6 +153,67 @@ try {
     );
     assert.equal(document.querySelector("fieldset").disabled, false);
     assert.equal(refreshes, 3);
+  });
+  await test("a clean editor adopts refreshed n8n details and ignores older props after an owner save", async () => {
+    calls.length = 0;
+    conflict = false;
+    version = 2;
+    const initial = enquiry("refreshed-enquiry");
+    await render(initial);
+    const refreshed = {
+      ...initial,
+      status: "in_progress",
+      notes: "Newly generated follow-up body",
+      nextAction: "Follow up #1",
+      followUpDate: "2026-12-07",
+      version: 2,
+    };
+    await render(refreshed);
+    assert.equal(value("status"), "in_progress");
+    assert.equal(value("notes"), refreshed.notes);
+    assert.equal(value("nextAction"), "Follow up #1");
+    assert.equal(value("followUpDate"), "2026-12-07");
+    assert.equal(complete().disabled, false);
+
+    await input("notes", "Owner's newer saved notes");
+    await submit();
+    assert.equal(calls[0].version, 2);
+    assert.equal(calls[0].notes, "Owner's newer saved notes");
+    await render(initial);
+    await render(refreshed);
+    assert.equal(value("notes"), "Owner's newer saved notes");
+    assert.equal(value("nextAction"), "Follow up #1");
+    assert.equal(complete().disabled, false);
+    await act(async () => complete().click());
+    assert.equal(calls[1].version, 3);
+    assert.equal(value("nextAction"), "");
+  });
+  await test("refreshed callbacks preserve unsaved edits and their starting version for conflict protection", async () => {
+    calls.length = 0;
+    conflict = true;
+    const initial = enquiry("dirty-enquiry");
+    await render(initial);
+    await input("notes", "Unsaved owner context");
+    await render({
+      ...initial,
+      status: "in_progress",
+      notes: "Fresh n8n draft",
+      nextAction: "Follow up #2",
+      followUpDate: "2026-12-13",
+      version: 2,
+    });
+    assert.equal(value("notes"), "Unsaved owner context");
+    assert.equal(value("nextAction"), initial.nextAction);
+    assert.equal(value("followUpDate"), initial.followUpDate);
+    assert.equal(value("status"), initial.status);
+    assert.match(document.body.textContent, /newer saved details/);
+    assert.equal(complete().disabled, true);
+    await submit();
+    assert.equal(calls[0].version, 1);
+    assert.equal(calls[0].notes, "Unsaved owner context");
+    assert.match(document.body.textContent, /This enquiry changed\. Copy your edits/);
+    assert.equal(value("notes"), "Unsaved owner context");
+    assert.equal(document.querySelector("fieldset").disabled, false);
   });
 } finally {
   await act(async () => root.unmount());

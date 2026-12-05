@@ -6,8 +6,10 @@ import type {
   followUpDraftUpdateSchema,
 } from "../lib/follow-up-drafts";
 import type { ReplyReview } from "../lib/prospect";
+import { followUpDate, warsawToday } from "../lib/follow-up";
 import { recordActivity } from "./activity";
 import { db, transaction } from "./db";
+import { saveLockedEnquiry } from "./enquiries";
 import { HttpError } from "./http";
 
 /** Call while holding the parent enquiry lock, before saving or sending a stage. */
@@ -87,7 +89,8 @@ export async function saveFollowUpDraft(input: FollowUpDraftInput) {
     // All callback, owner and delivery operations take the parent lock first.
     const parent = (
       await client.query(
-        "SELECT status FROM enquiries WHERE id=$1 FOR UPDATE",
+        `SELECT id,status,version,notes,next_action,follow_up_on::text AS due_date
+         FROM enquiries WHERE id=$1 FOR UPDATE`,
         [input.enquiryId],
       )
     ).rows[0];
@@ -135,6 +138,15 @@ export async function saveFollowUpDraft(input: FollowUpDraftInput) {
         "The follow-up time must be after the previous email was accepted.",
       );
 
+    // The enquiry reminder is date-only in Warsaw; retain the exact timestamp
+    // separately on the draft. Validate against the same range as admin edits.
+    const dueDate = warsawToday(new Date(input.intendedSendAt));
+    if (!followUpDate.safeParse(dueDate).success)
+      throw new HttpError(
+        400,
+        "The intendedSendAt date in Warsaw must be between 2000 and 2099.",
+      );
+
     const { rows } = await client.query(
       `INSERT INTO follow_up_drafts(enquiry_id,number,previous_message_id,intended_send_at,original_message)
        VALUES($1,$2,$3,$4,$5) RETURNING id`,
@@ -146,6 +158,14 @@ export async function saveFollowUpDraft(input: FollowUpDraftInput) {
         input.message,
       ],
     );
+    // A new stage replaces the enquiry's current action and notes atomically.
+    // Identical callbacks return above so later owner edits remain untouched.
+    await saveLockedEnquiry(client, parent, {
+      status: parent.status,
+      notes: input.message,
+      nextAction: `Follow up #${input.followUpNumber}`,
+      followUpDate: dueDate,
+    });
     await recordActivity(client, input.enquiryId, "follow_up_draft_received", {
       followUpNumber: input.followUpNumber,
     });
