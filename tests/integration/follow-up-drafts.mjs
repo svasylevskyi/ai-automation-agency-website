@@ -356,7 +356,13 @@ export async function checkFollowUpDrafts({ call, status, db, probe }) {
     const closedId = await accepted(closedInput);
     await updateFollowUpDraft(closed.id, closedId, { text: edited, ready: true, version: 0 });
     const closedPreview = await previewFollowUp(closed.id, closedId, previewInput);
-    await db().query("UPDATE enquiries SET status='closed' WHERE id=$1", [closed.id]);
+    await updateEnquiry(closed.id, {
+      version: 1,
+      status: "closed",
+      notes: "PRIVATE OWNER NOTE",
+      nextAction: "",
+      followUpDate: null,
+    });
     status(await callback(closedInput), 409);
     status(await call(`/api/admin/enquiries/${closed.id}/follow-ups/${closedId}`, "PATCH", { text: edited, ready: true, version: 1 }, true), 409);
     await rejects(() => previewFollowUp(closed.id, closedId, previewInput), 409);
