@@ -20,7 +20,7 @@ Use **POST**, with an **application/json** body. This route becomes available af
    sudo systemctl restart agency-web.service
    ```
 
-4. When filling in the URL in **Send Draft to API**, select **Authentication → Generic Credential Type → Header Auth**. Create a credential with **Name** `Authorization` and **Value** `Bearer YOUR_TOKEN`, using exactly one space after `Bearer`. Select that credential on the HTTP Request node. Its value must match the server's `N8N_REPLY_DRAFT_TOKEN`.
+4. When filling in the URL in **Send Draft to API**, select **Authentication → Generic Credential Type → Bearer Auth**. Enter **only the token** in the credential field, without the `Bearer ` prefix; n8n adds that prefix. The token must match the server's `N8N_REPLY_DRAFT_TOKEN`. If using Header Auth instead, set **Name** to `Authorization` and **Value** to `Bearer YOUR_TOKEN`, with exactly one space after `Bearer`.
 
 The supplied export has no authentication configured. **Entering only the URL is insufficient**: the API requires this credential and otherwise returns `401`. Credential selection is an operator setup step; the exported workflow file and its body expression are not modified by the website change. This token authorizes draft submission only; it is separate from the owner password and the older polling-worker token.
 
@@ -68,7 +68,7 @@ Repeating the same original message for the same enquiry returns the same shape 
 | --- | --- | --- |
 | `200` | Draft accepted, or identical original callback already accepted | Refresh the enquiry in admin. |
 | `400` | Invalid JSON, UUID, message or unexpected properties | Inspect the final node's request using synthetic data. |
-| `401` | Missing or incorrect bearer credential | Check the selected Header Auth credential and server token. |
+| `401` | Missing or incorrect bearer credential | Check the selected Bearer Auth credential (raw token only) and server token. |
 | `404` | Enquiry is unknown or has been deleted | Check the webhook enquiry ID; callbacks never recreate deleted enquiries. |
 | `409` | Enquiry is closed, preparation was cancelled, or a different draft/review already exists | Review the existing enquiry and draft. A new AI generation cannot overwrite it through this endpoint. |
 | `413` | Request body exceeds the byte limit | Send only the two fields above with a bounded email body. |
@@ -86,6 +86,8 @@ Open **Admin → Enquiries → the enquiry → Prospect assistant** and refresh.
 The draft starts **ready for review**, with approval off. Edit it, replace `[Your name]`, and use **Save draft** or **Mark ready to send**. The existing [preview and explicit sending flow](approved-replies.md) remains available. Receiving, editing or marking a draft ready does not send an email; sending still requires approval of the preview.
 
 The callback does not change the enquiry's sales status, notes or follow-up date. It records that a draft was received and shares the enquiry's existing retention and deletion lifecycle.
+
+Subsequent follow-ups use the separate [follow-up draft callback](follow-up-drafts.md), with stage and predecessor metadata, and appear in **Follow-up emails**. Do not send follow-up drafts to this first-email endpoint.
 
 ## Check after deployment
 

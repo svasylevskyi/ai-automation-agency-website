@@ -1,20 +1,20 @@
-# First-reply conversation webhook
+# Outbound conversation webhook
 
-After the owner sends the first reply from admin, the website can notify a separate n8n workflow with the enquiry and the approved email. This is a new outbound webhook with its own URL. The [existing enquiry-submission webhook](enquiry-webhook.md), its payload and `N8N_ENQUIRY_WEBHOOK_URL` remain unchanged.
+After the owner sends the first reply or a [follow-up](follow-up-drafts.md) from admin, the website can notify the n8n drafting workflow with the enquiry and all accepted outbound emails. This outbound webhook has its own URL. The [existing enquiry-submission webhook](enquiry-webhook.md), its payload and `N8N_ENQUIRY_WEBHOOK_URL` remain unchanged.
 
 The new event is scheduled after the mail provider confirms acceptance and the website commits that result to PostgreSQL. It runs after the admin HTTP response, without waiting for n8n before showing the email result. A preview, “Mark ready” action, rejected send or unconfirmed provider attempt produces no event. A successful recovery of an unconfirmed email attempt can produce the event when acceptance is first saved.
 
 ## Configure the separate destination
 
 1. Create the new n8n Webhook trigger for **POST** and make its production URL available. Configure the receiving workflow to acknowledge promptly with a successful `2xx` response.
-2. Merge and deploy the website change using the existing deployment process. No database migration, new service or mail-provider configuration is needed.
+2. Merge and deploy the website change using the existing deployment process. Follow-up support applies migration `013-follow-up-drafts.sql`; no new service or mail-provider configuration is needed.
 3. In `/etc/agency/site.env`, add the new production URL:
 
    ```dotenv
    N8N_FIRST_REPLY_WEBHOOK_URL=https://n8n.example.com/webhook/YOUR_FIRST_REPLY_WEBHOOK_PATH
    ```
 
-   Use the URL of the new n8n workflow. Keep the existing `N8N_ENQUIRY_WEBHOOK_URL` value as it is. A blank or missing `N8N_FIRST_REPLY_WEBHOOK_URL` disables only this new notification.
+   Use the URL of the follow-up drafting workflow. The same setting now receives first-reply and subsequent follow-up acceptances; keep it if already configured. Keep `N8N_ENQUIRY_WEBHOOK_URL` as it is. A blank or missing `N8N_FIRST_REPLY_WEBHOOK_URL` disables only this notification.
 
 4. Restart the website in the server terminal:
 
@@ -28,7 +28,7 @@ This outbound notification uses the configured URL and `Content-Type: applicatio
 
 ## Exact JSON contract
 
-The body retains all 14 fields of the submission webhook and appends one `conversation` object. The example uses synthetic enquiry details and illustrative sender addresses:
+The body retains all 14 fields of the submission webhook and appends one `conversation` object. The example shows the event after the first reply, before any follow-ups have been sent, using synthetic enquiry details and illustrative sender addresses:
 
 ```json
 {
@@ -67,13 +67,13 @@ An enquiry with a guided assessment includes its full saved `assessment` object 
 | New field | Meaning |
 | --- | --- |
 | `conversation.firstReply.id` | Stable UUID of the website's accepted email delivery record. Use it to recognise repeated notifications or manual workflow replays. |
-| `direction` | Always `outbound` for the first reply: Get Automated to the prospect. |
+| `direction` | Always `outbound`: Get Automated to the prospect. |
 | `from`, `to`, `replyTo`, `subject` | The actual envelope and subject preserved in the approved email snapshot. |
 | `message` | The exact sent plain-text content, including owner edits and the agency-name/website footer. It is not the original AI draft or a fresh rendering. |
 | `acceptedAt` | UTC ISO timestamp saved when the website recorded provider acceptance. It is not confirmation of inbox delivery or reading. |
-| `conversation.followUps` | Always `[]` for this increment. Later correspondence has not been captured by the website. |
+| `conversation.followUps` | `[]` after the first reply. After each accepted follow-up, contains all accepted follow-ups in stage order, using the same fields as `firstReply`. Each `id` is that follow-up's accepted delivery UUID. |
 
-Scheduled follow-up reminders are internal tasks, not exchanged messages, and are not included in `followUps`. This increment adds no incoming-mail synchronization or later-message storage. HTML, admin notes, delivery credentials and provider-specific metadata are not added to the payload.
+Scheduled reminders, unsent drafts and unconfirmed attempts are not included in `followUps`. This event contains no incoming-mail history; the top-level enquiry remains the prospect's original input. HTML, admin notes, delivery credentials and provider-specific metadata are not added to the payload. See [follow-up drafts](follow-up-drafts.md) for a populated history example and the callback contract.
 
 In n8n's Webhook output, use:
 
@@ -86,9 +86,11 @@ $json.body.conversation.firstReply.acceptedAt
 $json.body.conversation.followUps
 ```
 
+For subsequent stages, use the last `followUps` entry as the previous sent message and its `acceptedAt` as the scheduling base. Notifications also run after the third follow-up; stop the drafting/Calendar branch when `followUps.length >= 3`. Use the latest sent delivery's `id` to recognise a repeated notification, rather than always using the unchanged first reply ID.
+
 ## Delivery behavior
 
-The website makes one best-effort JSON POST for a newly recorded acceptance. The request has a five-second timeout, follows no redirects and ignores a successful response body. There are no automatic webhook retries or backfills. Repeated or concurrent Send requests for the already accepted reply do not notify n8n again.
+The website makes one best-effort JSON POST for a newly recorded first-reply or follow-up acceptance. The request has a five-second timeout, follows no redirects and ignores a successful response body. There are no automatic webhook retries or backfills. Repeated or concurrent Send requests for an already accepted email do not notify n8n again.
 
 A rejected response, invalid destination or network failure is logged with identifiers and, when available, the HTTP status. Logs do not include the URL, payload, prospect's text or credentials. A webhook failure does not roll back the accepted email, mark it failed or trigger another email send.
 
@@ -102,5 +104,6 @@ Use a fresh, clearly labelled synthetic enquiry and an email address you control
 2. Review and edit the generated draft in admin. Save, mark ready and preview it. Confirm the new workflow has not run yet.
 3. Explicitly send the reply. Confirm provider acceptance in admin and one POST to the new n8n webhook. Check that the enquiry ID matches the original event, `firstReply.message` contains your final edits and footer, and `followUps` is an empty array.
 4. Check the email in the controlled inbox. Refresh the enquiry and confirm its accepted delivery remains visible without another webhook execution.
+5. Receive and send a follow-up through **Follow-up emails**. Confirm the next event preserves `firstReply` and includes that actual sent email in `followUps`, including owner edits, footer and acceptance timestamp. A repeated request for its already accepted delivery must not add another event.
 
 Use mocked transports or local Mailpit for failure and duplicate-request tests. The automated checks exercise the new payload and notification timing while retaining the existing submission-webhook checks.

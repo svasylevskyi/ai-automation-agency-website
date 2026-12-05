@@ -63,13 +63,15 @@ For production, follow [Google Workspace + Resend setup](docs/email-setup.md). S
 
 ## Prospect assistant
 
-The **[webhook first-email draft callback](docs/enquiry-reply-drafts.md)** accepts the existing workflow's `{ enquiryId, message }` payload at `POST https://get-automated.ai/api/automation/prospects/reply-draft` and places it in the owner review editor. Configure the separate `N8N_REPLY_DRAFT_TOKEN` and the HTTP node's Header Auth credential; polling is not required. The workflow export and submission webhook are unchanged.
+The **[webhook first-email draft callback](docs/enquiry-reply-drafts.md)** accepts the existing workflow's `{ enquiryId, message }` payload at `POST https://get-automated.ai/api/automation/prospects/reply-draft` and places it in the owner review editor. Configure the separate `N8N_REPLY_DRAFT_TOKEN` and the HTTP node's Bearer Auth credential (raw token only); polling is not required. The workflow export and submission webhook are unchanged.
 
 The optional **[n8n prospect assistant](docs/prospect-assistant-setup.md)** adds a reliable queue, rule-based brief and reply draft to each enquiry's admin page. Replies remain under owner control. The guide includes a Windows pilot without Docker and an importable workflow; the integration is disabled by default.
 
 **[Reviewed first replies](docs/approved-replies.md)** can be previewed and explicitly sent from the owner inbox, with a frozen delivery record and an optional follow-up reminder. n8n never sends them. For launch on the existing server, follow the **[production cutover and test-data cleanup guide](docs/production-cutover.md)**.
 
-The optional **[first-reply webhook](docs/first-reply-webhook.md)** sends the enquiry and its approved first reply to a separate n8n URL after email-provider acceptance is saved. Configure `N8N_FIRST_REPLY_WEBHOOK_URL`; the existing submission webhook remains unchanged.
+The optional **[conversation webhook](docs/first-reply-webhook.md)** sends the enquiry and all accepted outbound emails to the follow-up drafting workflow after each first-reply or follow-up acceptance is saved. It continues to use `N8N_FIRST_REPLY_WEBHOOK_URL`; the existing submission webhook remains unchanged.
+
+**[Follow-up drafts](docs/follow-up-drafts.md)** return to `POST https://get-automated.ai/api/automation/prospects/follow-up-draft` with the enquiry ID, stage, previous accepted delivery ID, planned time and message. The same callback token is used. Admin shows separate numbered drafts for review, readiness, branded preview and explicit immediate sending. Migration `013-follow-up-drafts.sql` adds their review/delivery records. The guide includes the exact n8n HTTP body and the three-stage sequence; Calendar-triggered sending and incoming-reply handling remain later increments.
 
 To change a status from the inbox, tick individual enquiries or **Select all on this page**, choose a status, and click **Apply status**. Closing an enquiry clears its scheduled follow-up and cancels unfinished prospect jobs. Each change appears in the enquiry’s activity history.
 

@@ -24,6 +24,7 @@ import { checkServiceEnquiry } from "./service-enquiry.mjs";
 import { checkAnalyticsEnquiries } from "./ga4-enquiries.mjs";
 import { checkResendMail } from "./resend-mail.mjs";
 import { checkApprovedReplies } from "./approved-replies.mjs";
+import { checkFollowUpDrafts } from "./follow-up-drafts.mjs";
 import { checkAdminEmail } from "./admin-email.mjs";
 
 if (!new URL(process.env.DATABASE_URL).pathname.endsWith("_test"))
@@ -500,6 +501,7 @@ try {
     db,
     probe: firstReplyProbe,
   });
+  checks += await checkFollowUpDrafts({ call, status, db, probe: firstReplyProbe });
   const retentionChecks = await checkRetention({ call, status, db });
   checks += retentionChecks;
   // A mail outage must not lose the saved enquiry; retry is idempotent once sent.

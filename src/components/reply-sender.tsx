@@ -12,6 +12,8 @@ export function ReplySender({
   closed,
   delivery,
   onLock,
+  followUp,
+  initialSubject = "Following up on your enquiry",
 }: {
   id: string;
   reviewVersion: number;
@@ -20,6 +22,8 @@ export function ReplySender({
   closed: boolean;
   delivery: ReplyDelivery | null;
   onLock: (locked: boolean) => void;
+  followUp?: { id: string; number: number };
+  initialSubject?: string;
 }) {
   const router = useRouter();
   const [local, setLocal] = useState<ReplyDelivery | null>(null);
@@ -27,26 +31,31 @@ export function ReplySender({
     delivery && (!local || delivery.updatedAt > local.updatedAt)
       ? delivery
       : local;
-  const [subject, setSubject] = useState("Following up on your enquiry");
+  const [subject, setSubject] = useState(initialSubject);
   const [schedule, setSchedule] = useState(false);
   const [action, setAction] = useState(
     "Check whether the visitor needs any further information",
   );
   const [date, setDate] = useState("");
   const [confirmed, setConfirmed] = useState(false);
-  const [previewCurrent, setPreviewCurrent] = useState(false);
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const approved = current && current.status !== "preview";
+  const prefix = followUp ? `follow-up-${followUp.id}` : "reply";
+  const titleId = followUp ? `${prefix}-send-title` : "send-reply-title";
+  const apiBase = followUp
+    ? `/api/admin/enquiries/${id}/follow-ups/${followUp.id}`
+    : `/api/admin/enquiries/${id}/reply`;
   const previewValid =
     current?.status === "preview" &&
-    previewCurrent &&
+    current.id === previewId &&
     ready &&
     !closed &&
     current.reviewVersion === reviewVersion &&
     current.enquiryVersion === enquiryVersion;
   const invalidate = () => {
-    setPreviewCurrent(false);
+    setPreviewId(null);
     setConfirmed(false);
   };
 
@@ -55,7 +64,7 @@ export function ReplySender({
     setFeedback("");
     if (kind === "send") onLock(true);
     try {
-      const response = await fetch(`/api/admin/enquiries/${id}/reply/${kind}`, {
+      const response = await fetch(`${apiBase}/${kind}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
@@ -64,7 +73,7 @@ export function ReplySender({
                 subject,
                 reviewVersion,
                 enquiryVersion,
-                followUp: schedule ? { action, date } : null,
+                followUp: !followUp && schedule ? { action, date } : null,
               }
             : { deliveryId: current!.id, confirmed: true },
         ),
@@ -78,11 +87,11 @@ export function ReplySender({
         );
       setLocal(data);
       setConfirmed(false);
-      setPreviewCurrent(kind === "preview");
+      setPreviewId(kind === "preview" ? data.id : null);
       if (kind === "send") {
         setFeedback(
           data.status === "accepted"
-            ? "Reply accepted by the email provider."
+            ? `${followUp ? "Follow-up" : "Reply"} accepted by the email provider.`
             : "Check the delivery status below before taking another action.",
         );
         router.refresh();
@@ -98,9 +107,15 @@ export function ReplySender({
   }
 
   return (
-    <section className="reply-send-panel" aria-labelledby="send-reply-title">
-      <h3 id="send-reply-title">
-        {approved ? "First reply delivery" : "Preview and send first reply"}
+    <section className="reply-send-panel" aria-labelledby={titleId}>
+      <h3 id={titleId}>
+        {followUp
+          ? approved
+            ? `Follow-up ${followUp.number} delivery`
+            : `Preview and send follow-up ${followUp.number}`
+          : approved
+            ? "First reply delivery"
+            : "Preview and send first reply"}
       </h3>
       {!approved && (
         <>
@@ -110,9 +125,9 @@ export function ReplySender({
             email here. Replies from the visitor go to your business inbox.
           </p>
           <div className="field">
-            <label htmlFor="reply-subject">Subject</label>
+            <label htmlFor={`${prefix}-subject`}>Subject</label>
             <input
-              id="reply-subject"
+              id={`${prefix}-subject`}
               value={subject}
               maxLength={160}
               disabled={busy}
@@ -122,19 +137,21 @@ export function ReplySender({
               }}
             />
           </div>
-          <label className="reply-confirmation">
-            <input
-              type="checkbox"
-              checked={schedule}
-              disabled={busy}
-              onChange={(e) => {
-                setSchedule(e.target.checked);
-                invalidate();
-              }}
-            />{" "}
-            Schedule a follow-up reminder after acceptance
-          </label>
-          {schedule && (
+          {!followUp && (
+            <label className="reply-confirmation">
+              <input
+                type="checkbox"
+                checked={schedule}
+                disabled={busy}
+                onChange={(e) => {
+                  setSchedule(e.target.checked);
+                  invalidate();
+                }}
+              />{" "}
+              Schedule a follow-up reminder after acceptance
+            </label>
+          )}
+          {!followUp && schedule && (
             <div className="reply-follow-up-fields">
               <div className="field">
                 <label htmlFor="reply-follow-up-action">Next action</label>
@@ -180,7 +197,7 @@ export function ReplySender({
               !ready ||
               closed ||
               !subject.trim() ||
-              (schedule && (!date || !action.trim()))
+              (!followUp && schedule && (!date || !action.trim()))
             }
             onClick={() => request("preview")}
           >
@@ -210,7 +227,11 @@ export function ReplySender({
           </dl>
           <iframe
             className="reply-email-preview"
-            title="Branded reply preview"
+            title={
+              followUp
+                ? `Branded follow-up ${followUp.number} preview`
+                : "Branded reply preview"
+            }
             sandbox=""
             referrerPolicy="no-referrer"
             srcDoc={current.html}
@@ -219,11 +240,13 @@ export function ReplySender({
             <summary>Plain-text version</summary>
             <p className="enquiry-message">{current.text}</p>
           </details>
-          <p>
-            {current.followUp
-              ? `Chosen reminder: ${current.followUp.action} — ${formatFollowUpDate(current.followUp.date)}.`
-              : "No new reminder selected; the existing next action is kept."}
-          </p>
+          {!followUp && (
+            <p>
+              {current.followUp
+                ? `Chosen reminder: ${current.followUp.action} — ${formatFollowUpDate(current.followUp.date)}.`
+                : "No new reminder selected; the existing next action is kept."}
+            </p>
+          )}
           {previewValid && (
             <>
               <label className="reply-confirmation">
@@ -233,7 +256,9 @@ export function ReplySender({
                   disabled={busy}
                   onChange={(e) => setConfirmed(e.target.checked)}
                 />{" "}
-                I have checked the recipient, wording and follow-up shown above.
+                {followUp
+                  ? "I have checked the recipient and wording. Send this follow-up now."
+                  : "I have checked the recipient, wording and follow-up shown above."}
               </label>
               <button
                 type="button"
@@ -241,7 +266,9 @@ export function ReplySender({
                 disabled={!confirmed || busy}
                 onClick={() => request("send")}
               >
-                {busy ? "Sending…" : "Send reply"}
+                {busy
+                  ? "Sending…"
+                  : followUp ? "Send follow-up now" : "Send reply"}
               </button>
             </>
           )}
@@ -290,7 +317,11 @@ export function ReplySender({
                       disabled={busy}
                       onClick={() => request("send")}
                     >
-                      {busy ? "Retrying…" : "Retry the same approved reply"}
+                      {busy
+                        ? "Retrying…"
+                        : followUp
+                          ? "Retry the same approved follow-up"
+                          : "Retry the same approved reply"}
                     </button>
                   ) : (
                     <p>
@@ -301,8 +332,9 @@ export function ReplySender({
                 </>
               )}
               <p>
-                This first reply is locked. Continue later correspondence in
-                your business inbox.
+                {followUp
+                  ? "This follow-up is locked. The delivery record preserves the approved email."
+                  : "This first reply is locked. Review subsequent drafts in Follow-up emails below. Incoming replies arrive in your business inbox."}
               </p>
             </div>
           )}

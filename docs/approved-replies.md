@@ -2,7 +2,7 @@
 
 The owner can send one reviewed first reply per enquiry from the existing prospect assistant. n8n still prepares drafts only. No worker, schedule, page load, preview or “Mark ready” action sends a prospect reply.
 
-After provider acceptance is saved, the optional [first-reply webhook](first-reply-webhook.md) can notify a separate n8n workflow with the enquiry and approved message. Set `N8N_FIRST_REPLY_WEBHOOK_URL` to enable it. This does not change the owner sending flow or the existing enquiry-submission webhook.
+After provider acceptance is saved, the optional [conversation webhook](first-reply-webhook.md) can notify a separate n8n workflow with the enquiry and approved message. Set `N8N_FIRST_REPLY_WEBHOOK_URL` to enable it. Subsequent [follow-up drafts](follow-up-drafts.md) appear in their own section below Prospect assistant and use the same explicit review/preview/send controls. This does not change the first-reply sending flow or the existing enquiry-submission webhook.
 
 ## Owner flow
 
@@ -12,7 +12,7 @@ After provider acceptance is saved, the optional [first-reply webhook](first-rep
 4. Confirm the displayed details and select **Send reply**. The provider receives the approved message, with the website's agency footer. A successful provider response records acceptance and its reference, rather than claiming delivery/read confirmation.
 5. A still-unchanged enquiry moves from New to Contacted. A selected reminder replaces its previous next action after acceptance. Newer owner edits are preserved; if the reminder cannot be applied, the delivery panel and activity history say so. No reminder email is sent automatically.
 
-The preview expires after 15 minutes. A changed draft, enquiry version, sender, or replacement preview requires another preview. The approved reply becomes read-only; copying remains available. Later correspondence continues in Gmail. This increment does not synchronize incoming replies, create Gmail Sent items, or implement conversation threading or attachments.
+The preview expires after 15 minutes. A changed draft, enquiry version, sender, or replacement preview requires another preview. The approved reply becomes read-only; copying remains available. The three planned follow-ups can be reviewed and sent in **Follow-up emails**. Incoming replies and other correspondence continue in Gmail. The website does not synchronize incoming replies, create Gmail Sent items, or implement conversation threading or attachments.
 
 ## Delivery and recovery
 

@@ -18,6 +18,7 @@ import {
 } from "../lib/reply-delivery";
 import { warsawToday } from "../lib/follow-up";
 import type { FirstReplyWebhookPayload } from "./first-reply-webhook";
+import { outboundHistoryPayload } from "./outbound-history";
 
 const selection = `SELECT *,
   status IN ('sending','unconfirmed') AND provider='resend' AND attempts < 5
@@ -285,35 +286,11 @@ export async function sendReply(
     if (accepted) {
       // Capture only the original submission fields and immutable sent email.
       // No drafts, private notes, internal reminders or provider credentials.
-      return {
-        id: parent.id,
-        createdAt: parent.created_at.toISOString(),
-        name: parent.name,
-        email: parent.email,
-        company: parent.company,
-        enquiryRoute: parent.enquiry_route,
-        businessWebsite: parent.business_website,
-        currentTools: parent.current_tools,
-        area: parent.area,
-        teamSize: parent.team_size,
-        message: parent.message,
-        assessment: parent.assessment,
-        privacyNoticeVersion: parent.privacy_notice_version,
-        privacyAcknowledged: true,
-        conversation: {
-          firstReply: {
-            id: row.id,
-            direction: "outbound",
-            from: row.payload.from,
-            to: row.payload.to,
-            replyTo: row.payload.replyTo,
-            subject: row.payload.subject,
-            message: row.payload.text,
-            acceptedAt: updated.rows[0].accepted_at!.toISOString(),
-          },
-          followUps: [],
-        },
-      } satisfies FirstReplyWebhookPayload;
+      return outboundHistoryPayload(parent, {
+        id: row.id,
+        payload: row.payload,
+        accepted_at: updated.rows[0].accepted_at!,
+      });
     }
   });
   // Only a newly accepted and committed delivery schedules a notification.

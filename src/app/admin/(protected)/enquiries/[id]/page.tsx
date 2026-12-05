@@ -9,6 +9,9 @@ import { ProspectAssistant } from "@/components/prospect-assistant";
 import { getProspectJob, prospectEnabled } from "@/server/prospect";
 import { replyDraftCallbackEnabled } from "@/server/enquiry-reply-drafts";
 import { getReplyDelivery } from "@/server/reply-delivery";
+import { FollowUpDrafts } from "@/components/follow-up-drafts";
+import { listFollowUpDrafts } from "@/server/follow-up-drafts";
+import { getFollowUpDelivery } from "@/server/follow-up-delivery";
 import {
   AssessmentSummary,
   Recommendation,
@@ -33,6 +36,17 @@ export default async function Enquiry({
   const item = rows[0];
   if (!item) notFound();
   const assessment = item.assessment as SavedAssessment | null;
+  const [prospectJob, firstReply, followUpDrafts] = await Promise.all([
+    getProspectJob(item.id),
+    getReplyDelivery(item.id),
+    listFollowUpDrafts(item.id),
+  ]);
+  const followUps = await Promise.all(
+    followUpDrafts.map(async (draft) => ({
+      ...draft,
+      delivery: await getFollowUpDelivery(item.id, draft.id),
+    })),
+  );
   return (
     <>
       <Link className="text-link" href="/admin">
@@ -122,8 +136,16 @@ export default async function Enquiry({
           closed={item.status === "closed"}
           enabled={prospectEnabled()}
           callbackEnabled={replyDraftCallbackEnabled()}
-          job={await getProspectJob(item.id)}
-          delivery={await getReplyDelivery(item.id)}
+          job={prospectJob}
+          delivery={firstReply}
+        />
+        <FollowUpDrafts
+          key={item.id}
+          drafts={followUps}
+          enquiryVersion={item.version}
+          closed={item.status === "closed"}
+          firstReplyAccepted={firstReply?.status === "accepted"}
+          initialSubject={firstReply?.subject}
         />
         <EnquiryEditor
           key={item.id}
