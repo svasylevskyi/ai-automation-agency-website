@@ -2,6 +2,8 @@
 
 After the first reply or a follow-up is accepted by the mail provider, the website calls the configured drafting webhook with the enquiry and its sent outbound history. n8n prepares the next follow-up and posts its body and schedule to the callback below. The owner reviews and explicitly sends it from the enquiry's **Follow-up emails** section.
 
+Each new follow-up draft also updates the enquiry's current next action, follow-up date and private notes, so the existing **Needs attention** view shows the enquiry when its action is due.
+
 This supports the agreed three follow-ups. The first-email callback, enquiry-submission webhook and existing first-reply delivery record remain separate and unchanged.
 
 ## HTTP Request node configuration
@@ -33,7 +35,7 @@ No additional mail-provider credential, environment variable or n8n-to-website s
 | `enquiryId` | UUID of the existing, open enquiry. |
 | `followUpNumber` | Integer `1`, `2` or `3`. The first reply is separate and is not numbered as a follow-up. |
 | `previousMessageId` | Accepted delivery ID from `conversation.firstReply.id` for follow-up 1, or the last entry in `conversation.followUps` for later stages. This is the sent email's ID, not a draft ID, Calendar event ID or provider reference. |
-| `intendedSendAt` | Valid ISO date/time with `Z` or an explicit offset. Must be after the previous email's recorded `acceptedAt`. A delayed callback may arrive after its planned time. The website stores the instant in UTC and displays it in Warsaw time. |
+| `intendedSendAt` | Valid ISO date/time with `Z` or an explicit offset. Must be after the previous email's recorded `acceptedAt`. For a new stage, its Warsaw calendar date must be between 2000 and 2099, matching the admin date field. A delayed callback may arrive after its planned time. The website stores the instant in UTC and displays it in Warsaw time. |
 | `message` | Nonempty string after trimming, at most 4,000 characters, valid Unicode and no null character. |
 
 Only these five fields are accepted. Do not include a recipient, approval flag, subject, entire model response or Calendar event. The request body limit is 30,000 bytes. The website obtains the recipient from the saved enquiry; the owner reviews the subject in the preview step.
@@ -66,12 +68,12 @@ Both a new draft and an identical repeat return `200`:
 }
 ```
 
-`duplicate: true` means that stage's original message, previous delivery ID and normalized schedule already match. It is a no-op, including after owner edits, approval or sending. The response preserves the same draft ID and does not expose the body. A newly generated alternative cannot overwrite an existing stage through this endpoint.
+`duplicate: true` means that stage's original message, previous delivery ID and normalized schedule already match. It is a no-op, including after owner edits, approval or sending. It also preserves any later changes to the enquiry's next action, follow-up date and private notes, including an action already marked complete. The response preserves the same draft ID and does not expose the body. A newly generated alternative cannot overwrite an existing stage through this endpoint.
 
 | Status | Meaning / response |
 | --- | --- |
 | `200` | Draft saved, or identical original request already saved. Refresh the enquiry in admin. |
-| `400` | Invalid field, number outside 1–3, unzoned timestamp, malformed JSON or extra property. Correct the body. |
+| `400` | Invalid field, number outside 1–3, unzoned timestamp, a new stage's Warsaw date outside 2000–2099, malformed JSON or extra property. Correct the body. |
 | `401` | Missing or incorrect callback credential. Check the raw token in Bearer Auth. |
 | `404` | Enquiry does not exist or has been deleted. Callbacks do not recreate it. |
 | `409` | Closed enquiry, conflicting existing draft, skipped stage, predecessor not accepted or incorrect, or schedule not after predecessor acceptance. Review the saved enquiry and workflow input. |
@@ -80,6 +82,24 @@ Both a new draft and an identical repeat return `200`:
 | `503` | Callback disabled or website/database temporarily unavailable. Check configuration and retry the same payload. |
 
 The first follow-up requires a first reply accepted through the website. Follow-up 2 requires accepted follow-up 1; follow-up 3 requires accepted follow-up 2. A draft returned late for another enquiry or another point in the sequence is rejected. Closed enquiries reject callbacks, including repeats. One accepted request per enquiry and stage preserves the original generated message for review history.
+
+## Current enquiry action and Needs attention
+
+When a new follow-up draft is accepted, the callback saves these enquiry fields in the same transaction as the draft:
+
+| Admin field | Saved value |
+| --- | --- |
+| **Next action** | `Follow up #N`, where `N` is the request's `followUpNumber`; for example, `Follow up #2`. |
+| **Follow-up date** | The calendar date of `intendedSendAt` in **Europe/Warsaw**. The enquiry field stores a date only; the follow-up draft retains its full planned timestamp. |
+| **Private notes** | The incoming `message`, after the callback's existing whitespace trimming. This replaces the previous notes. |
+
+For example, `2026-12-07T23:30:00Z` sets the enquiry's date to `2026-12-08`, because that instant is 00:30 on 8 December in Warsaw. The next accepted stage replaces these three fields with that stage's values. The enquiry's sales status is preserved, and the normal enquiry version and activity history record changes.
+
+The inbox's existing date rules now apply to these callbacks: non-closed enquiries appear in **Needs attention** when their follow-up date is today or overdue in Warsaw. Future-dated enquiries remain under **All** and the status filters, unless their status is still **New**, which independently makes them need attention. This is a day-based reminder: an action planned for later today already needs attention today. Refresh the inbox or enquiry page to see newly received data.
+
+Invalid or conflicting callbacks leave the draft and enquiry fields unchanged. Identical callback retries do not reset later owner edits or recreate a completed action. Drafts received before this synchronization was deployed are not backfilled, and replaying those already accepted callbacks remains a no-op. No additional migration, request field, environment variable or n8n configuration change is needed for this synchronization.
+
+Editing a draft's email text later does not continuously synchronize private notes; this mapping runs when a new stage is received. Sending an email does not clear or complete the saved action. A subsequent new draft replaces it, or the owner can use **Mark saved follow-up complete**.
 
 ## Review and send from admin
 
@@ -91,7 +111,7 @@ The first follow-up requires a first reply accepted through the website. Follow-
 
 The same preview/version/15-minute-expiry protections and bounded provider recovery rules as [reviewed first replies](approved-replies.md) apply. Changed or unsaved content must be saved and previewed again. An accepted email cannot be sent again through repeated clicks. A failed or uncertain send does not trigger the next draft. An explicit successful provider recovery triggers it only when acceptance is first recorded.
 
-The separate owner next-action reminder is preserved; follow-up sends do not replace it or the owner's notes. Closing the enquiry blocks follow-up review changes, preview and sending. Deletion and retention cascade to follow-up drafts, reviews and delivery payloads. Normal encrypted backups include the new tables. Activity history records draft receipt, review, approval and delivery outcomes without copying email bodies into each activity entry.
+Follow-up sends preserve the current next action, date and notes; these fields are updated when the next new draft arrives, as described above. Closing the enquiry blocks follow-up review changes, preview and sending. Deletion and retention cascade to follow-up drafts, reviews and delivery payloads. Normal encrypted backups include the new tables. Activity history records draft receipt, enquiry field changes, review, approval and delivery outcomes without copying email bodies into each activity entry.
 
 ## Outbound conversation and schedule
 
@@ -147,6 +167,6 @@ This change provides manual owner sending and callback receipt. It does not expo
 
 ## Check after deployment
 
-Use an enquiry and email address you control. Send its first reply and confirm n8n returns follow-up 1 to the new callback. Verify its planned time and body in admin, edit and mark ready, then replay the original callback and confirm edits remain intact. Preview and explicitly send; check the branded email in the controlled inbox and the next n8n webhook's `followUps` array. The next callback should identify follow-up 2 and the just-accepted follow-up's delivery ID as its predecessor.
+Use an enquiry and email address you control. Send its first reply and confirm n8n returns follow-up 1 to the callback. Verify the planned time and body in **Follow-up emails**, plus `Follow up #1`, the corresponding Warsaw date and the incoming message in the enquiry editor. Confirm a due action appears in **Needs attention** and a future action on a contacted enquiry remains under **All**. Edit the draft or enquiry fields, replay the original callback, and confirm those edits remain intact. Preview and explicitly send; check the branded email in the controlled inbox and the next n8n webhook's `followUps` array. The next callback should identify follow-up 2 and the just-accepted follow-up's delivery ID as its predecessor, then replace the current action, date and notes with stage 2's values.
 
 Run the same sequence through follow-up 3 with synthetic data if required; the next workflow invocation must stop without a fourth draft or Calendar event. Keep failure, stale-preview and concurrent-click experiments in automated tests or local Mailpit rather than retrying real prospect messages.
