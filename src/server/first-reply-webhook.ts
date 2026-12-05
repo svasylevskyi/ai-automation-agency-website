@@ -1,26 +1,31 @@
 import type { SubmittedEnquiry } from "./enquiry-webhook";
 import { env } from "./env";
 
+export type SentProspectMessage = {
+  id: string;
+  direction: "outbound";
+  from: string;
+  to: string;
+  replyTo: string;
+  subject: string;
+  message: string;
+  acceptedAt: string;
+};
+
 export type FirstReplyWebhookPayload = Omit<SubmittedEnquiry, "createdAt"> & {
   createdAt: string;
   privacyAcknowledged: true;
   conversation: {
-    firstReply: {
-      id: string;
-      direction: "outbound";
-      from: string;
-      to: string;
-      replyTo: string;
-      subject: string;
-      message: string;
-      acceptedAt: string;
-    };
-    // Later correspondence is not captured yet. Reminders are not messages.
-    followUps: [];
+    firstReply: SentProspectMessage;
+    // Accepted outbound emails only, in follow-up stage order.
+    followUps: SentProspectMessage[];
   };
 };
 
 export async function postFirstReplyWebhook(payload: FirstReplyWebhookPayload) {
+  const deliveryId = (
+    payload.conversation.followUps.at(-1) ?? payload.conversation.firstReply
+  ).id;
   try {
     const url = env().N8N_FIRST_REPLY_WEBHOOK_URL;
     if (!url) return;
@@ -38,7 +43,7 @@ export async function postFirstReplyWebhook(payload: FirstReplyWebhookPayload) {
     if (!response.ok)
       console.error("First reply webhook rejected", {
         id: payload.id,
-        deliveryId: payload.conversation.firstReply.id,
+        deliveryId,
         status: response.status,
       });
   } catch {
@@ -46,7 +51,7 @@ export async function postFirstReplyWebhook(payload: FirstReplyWebhookPayload) {
     // the email because this independent, best-effort notification failed.
     console.error("First reply webhook delivery failed", {
       id: payload.id,
-      deliveryId: payload.conversation.firstReply.id,
+      deliveryId,
     });
   }
 }

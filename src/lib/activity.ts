@@ -12,6 +12,7 @@ type Details = {
   interrupted?: boolean;
   providerMessageId?: string;
   failureCode?: string;
+  followUpNumber?: number;
   before?: { action: string; date: string };
   after?: { action: string; date: string };
 };
@@ -23,9 +24,11 @@ export function describeActivity(kind: string, details: Details) {
   const channel =
     details.channel === "reply"
       ? "Reviewed reply"
-      : details.channel === "confirmation"
-        ? "Visitor confirmation"
-        : "Owner notification";
+      : details.channel === "follow-up"
+        ? `Follow-up ${details.followUpNumber ?? "email"}`
+        : details.channel === "confirmation"
+          ? "Visitor confirmation"
+          : "Owner notification";
   switch (kind) {
     case "history_started":
       return "History tracking started. Earlier changes are not available.";
@@ -47,6 +50,16 @@ export function describeActivity(kind: string, details: Details) {
       return `Reply attempt ${details.attempt}: acceptance was not confirmed. Check the delivery record before retrying or replying manually.`;
     case "reply_follow_up_skipped":
       return "Reply accepted, but the chosen follow-up was not applied because the enquiry changed or the date passed. Review the current next action.";
+    case "follow_up_draft_received":
+      return `Follow-up ${details.followUpNumber} draft received from n8n for owner review. No customer email sent.`;
+    case "follow_up_draft_saved":
+      return `Follow-up ${details.followUpNumber} saved as a draft.`;
+    case "follow_up_draft_ready":
+      return `Follow-up ${details.followUpNumber} marked ready to send.`;
+    case "follow_up_send_approved":
+      return `Owner approved the previewed follow-up ${details.followUpNumber} for sending.`;
+    case "follow_up_unconfirmed":
+      return `Follow-up ${details.followUpNumber}, attempt ${details.attempt}: acceptance was not confirmed. Check the delivery record before retrying or replying manually.`;
     case "status_changed":
       return `Status: ${statuses[details.from!] ?? details.from} → ${statuses[details.to!] ?? details.to}.`;
     case "notes_updated":

@@ -613,6 +613,34 @@
 .prospect-card li + li {
   margin-top: 0.5rem;
 }
+.follow-up-draft {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin: 20px 0;
+}
+.follow-up-draft > summary {
+  cursor: pointer;
+  padding: 18px 20px;
+}
+.follow-up-draft > summary h3 {
+  display: inline;
+  margin-right: 14px;
+}
+.follow-up-draft-status {
+  font-weight: 600;
+}
+.follow-up-draft-time {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.9rem;
+}
+.follow-up-draft-content {
+  border-top: 1px solid var(--line);
+  padding: 0 20px 20px;
+}
+.follow-up-draft-content > .field {
+  margin-top: 20px;
+}
 .activity-list {
   list-style: none;
   padding: 0;

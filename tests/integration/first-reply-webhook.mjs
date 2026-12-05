@@ -32,6 +32,15 @@ export async function listenForFirstReplyWebhooks() {
           body.id,
         ])
       ).rows[0];
+      const followUps = (
+        await db().query(
+          `SELECT delivery.* FROM follow_up_deliveries delivery
+           JOIN follow_up_drafts draft ON draft.id=delivery.draft_id
+           WHERE delivery.enquiry_id=$1 AND delivery.status='accepted'
+           ORDER BY draft.number`,
+          [body.id],
+        )
+      ).rows;
       assert(parent, "The enquiry still exists when its event arrives");
       assert.equal(
         delivery?.status,
@@ -64,7 +73,16 @@ export async function listenForFirstReplyWebhooks() {
             message: delivery.payload.text,
             acceptedAt: delivery.accepted_at.toISOString(),
           },
-          followUps: [],
+          followUps: followUps.map((followUp) => ({
+            id: followUp.id,
+            direction: "outbound",
+            from: followUp.payload.from,
+            to: followUp.payload.to,
+            replyTo: followUp.payload.replyTo,
+            subject: followUp.payload.subject,
+            message: followUp.payload.text,
+            acceptedAt: followUp.accepted_at.toISOString(),
+          })),
         },
       });
       checks += 6;
@@ -101,7 +119,7 @@ export async function listenForFirstReplyWebhooks() {
       const events = received.filter((item) => item.id === id);
       assert.equal(events.length, count);
       checks++;
-      return events[0];
+      return events.at(-1);
     },
     async check() {
       await delay(75);

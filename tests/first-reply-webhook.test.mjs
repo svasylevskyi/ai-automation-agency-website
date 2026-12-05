@@ -157,3 +157,32 @@ test("invalid destinations, network errors and timeouts are isolated and log ide
     { id: payload.id, deliveryId: payload.conversation.firstReply.id },
   ]);
 });
+
+test("follow-up notifications reuse the configured URL and identify the newly accepted email on failure", async (t) => {
+  const followUp = {
+    ...payload.conversation.firstReply,
+    id: randomUUID(),
+    message: "The approved follow-up, including the agency footer.",
+    acceptedAt: "2026-12-07T09:45:00.000Z",
+  };
+  const history = {
+    ...payload,
+    conversation: { ...payload.conversation, followUps: [followUp] },
+  };
+  const logs = [];
+  t.mock.method(console, "error", (...args) => logs.push(args));
+  const fetch = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, destination);
+    assert.deepEqual(JSON.parse(options.body), history);
+    return new Response("Rejected", { status: 503 });
+  });
+  await configured(async () => {
+    process.env.N8N_FIRST_REPLY_WEBHOOK_URL = destination;
+    await postFirstReplyWebhook(history);
+  });
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.deepEqual(logs, [[
+    "First reply webhook rejected",
+    { id: payload.id, deliveryId: followUp.id, status: 503 },
+  ]]);
+});
