@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import type { PublicBrand } from "@/server/settings";
 import { Brand } from "./brand";
 import { Arrow } from "./arrow";
+import { SocialLinks } from "./social-links";
 
 const links = [
   ["/enquiry-follow-up-automation", "Services"],
@@ -12,7 +13,6 @@ const links = [
   ["/#in-practice", "In practice"],
   ["/#approach", "Approach"],
   ["/#questions", "Questions"],
-  ["/#contact", "Let’s talk"],
 ] as const;
 
 export function SiteHeader({ brand }: { brand: PublicBrand }) {
@@ -69,7 +69,7 @@ export function SiteHeader({ brand }: { brand: PublicBrand }) {
       )
         close();
     };
-    const breakpoint = matchMedia("(max-width: 800px)");
+    const breakpoint = matchMedia("(max-width: 900px)");
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
     window.addEventListener("hashchange", onScroll);
@@ -105,26 +105,38 @@ export function SiteHeader({ brand }: { brand: PublicBrand }) {
     if (home) document.getElementById(id)?.focus({ preventScroll: true });
   };
 
-  const navigation = links.map(([href, label]) => (
-    <a
-      key={href}
-      className={href === "/#contact" ? "nav-cta" : "nav-link"}
-      href={href}
-      aria-current={
-        href === pathname
-          ? "page"
-          : home && href === `/#${current}`
-            ? "location"
-            : undefined
-      }
-      onClick={(event) =>
-        navigate(event, href.startsWith("/#") ? href.slice(2) : "")
-      }
-    >
-      {label}
-      {href === "/#contact" && <Arrow />}
-    </a>
-  ));
+  const navigation = (
+    <>
+      {links.map(([href, label]) => (
+        <a
+          key={href}
+          className="nav-link"
+          href={href}
+          aria-current={
+            href === pathname
+              ? "page"
+              : home && href === `/#${current}`
+                ? "location"
+                : undefined
+          }
+          onClick={(event) =>
+            navigate(event, href.startsWith("/#") ? href.slice(2) : "")
+          }
+        >
+          {label}
+        </a>
+      ))}
+      <SocialLinks links={brand.socialLinks} />
+      <a
+        href="/#contact"
+        className="nav-cta"
+        aria-current={home && current === "contact" ? "location" : undefined}
+        onClick={(event) => navigate(event, "contact")}
+      >
+        Let’s talk <Arrow />
+      </a>
+    </>
+  );
 
   return (
     <header className="site-header" ref={header}>

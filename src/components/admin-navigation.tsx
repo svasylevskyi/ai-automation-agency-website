@@ -11,6 +11,7 @@ const groups = [
     label: "Settings",
     links: [
       { label: "Agency identity", href: "/admin/agency-identity" },
+      { label: "Social networks", href: "/admin/social-networks" },
       { label: "Admin account", href: "/admin/admin-account" },
       { label: "Retention & backups", href: "/admin/retention" },
     ],

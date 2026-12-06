@@ -4,6 +4,7 @@ import { analyticsConfig } from "@/server/analytics";
 import { AnalyticsPreferences } from "./analytics-preferences";
 import { Brand } from "./brand";
 import { HomeLink } from "./home-link";
+import { SocialLinks } from "./social-links";
 
 export function SiteFooter({
   brand,
@@ -19,6 +20,7 @@ export function SiteFooter({
       <div className="wrap footer-inner">
         <div>
           <Brand brand={brand} footer />
+          <SocialLinks links={brand.socialLinks} />
           <p>Practical AI automation. Built around your business.</p>
         </div>
         <div>
