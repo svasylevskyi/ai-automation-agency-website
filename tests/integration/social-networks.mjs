@@ -39,7 +39,10 @@ export async function checkSocialNetworks({ call, db, status }) {
       }
       for (const link of links) {
         assert.ok(link.querySelector("svg"));
-        assert.equal(link.getAttribute("aria-label")?.toLowerCase(), new URL(link.href).hostname.split(".")[1]);
+        const network = new URL(link.href).hostname.split(".")[1];
+        assert.equal(link.target, "_blank");
+        assert.ok(link.relList.contains("noopener"));
+        assert.equal(link.getAttribute("aria-label")?.toLowerCase(), network + " (opens in a new tab)");
       }
       if (selector === "footer") {
         assert.ok(group.previousElementSibling.matches(".brand-footer"));

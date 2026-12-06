@@ -16,8 +16,10 @@ export function SocialLinks({ links }: { links: PublicBrand["socialLinks"] }) {
         <a
           key={network}
           href={url}
-          aria-label={networkLabels[network]}
-          title={networkLabels[network]}
+          target="_blank"
+          rel="noopener"
+          aria-label={`${networkLabels[network]} (opens in a new tab)`}
+          title={`${networkLabels[network]} (opens in a new tab)`}
         >
           <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
             <path d={iconPaths[network]} />
