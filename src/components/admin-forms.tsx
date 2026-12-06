@@ -2,6 +2,12 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { type SiteSettings } from "@/lib/validation";
+import {
+  networkKeys,
+  networkLabels,
+  type NetworkKey,
+  type SocialNetworks,
+} from "@/lib/social-networks";
 
 async function request(url: string, method: string, data?: unknown) {
   const response = await fetch(url, {
@@ -101,6 +107,87 @@ export function SignOut() {
     </div>
   );
 }
+export function SocialNetworksForm({
+  initial,
+  version,
+}: {
+  initial: SocialNetworks;
+  version: number;
+}) {
+  const router = useRouter();
+  const [networks, setNetworks] = useState(initial);
+  const [currentVersion, setVersion] = useState(version);
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState("");
+
+  function edit(key: NetworkKey, change: Partial<SocialNetworks[NetworkKey]>) {
+    setNetworks((previous) => ({
+      ...previous,
+      [key]: { ...previous[key], ...change },
+    }));
+    setMessage("");
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    setPending(true);
+    setMessage("");
+    try {
+      const saved = await request("/api/admin/social-networks", "PUT", {
+        networks,
+        version: currentVersion,
+      });
+      setVersion(saved.version);
+      setNetworks(saved.networks);
+      setMessage("Social network settings saved.");
+      router.refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not save your changes.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form className="admin-card settings-form" onSubmit={save}>
+      {networkKeys.map((key) => (
+        <div
+          key={key}
+          className="social-network-setting"
+          role="group"
+          aria-labelledby={`network-label-${key}`}
+        >
+          <label className="field">
+            <span id={`network-label-${key}`}>{networkLabels[key]}</span>
+            <input
+              type="url"
+              name={`${key}-url`}
+              disabled={pending}
+              value={networks[key].url}
+              onChange={(e) => edit(key, { url: e.target.value })}
+            />
+          </label>
+          <label className="check-field">
+            <input
+              type="checkbox"
+              name={`${key}-visible`}
+              disabled={pending}
+              checked={networks[key].visible}
+              onChange={(e) => edit(key, { visible: e.target.checked })}
+            />
+            Show on the website
+          </label>
+        </div>
+      ))}
+      <button className="button" disabled={pending}>
+        {pending ? "Saving…" : "Save social networks"}
+      </button>
+      <p role="status">{message}</p>
+    </form>
+  );
+}
+
 export function SettingsForm({
   initial,
   version,

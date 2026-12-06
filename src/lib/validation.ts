@@ -2,6 +2,7 @@ import { z } from "zod";
 import { assessmentSchema } from "./assessment";
 import { followUpDate } from "./follow-up";
 import { enquiryRoutes } from "./enquiry-routes";
+import { networkKeys } from "./social-networks";
 
 export const statuses = {
   new: "New",
@@ -57,6 +58,21 @@ export const settingsSchema = z.object({
 export type SiteSettings = z.infer<typeof settingsSchema>;
 export const settingsUpdateSchema = settingsSchema.extend({
   version: z.number().int().min(1),
+});
+
+const socialProfileSchema = z.strictObject({
+  url: z.string().trim().max(2048).refine((value) => {
+    if (!value) return true;
+    if (!/^https:\/\//i.test(value) || !URL.canParse(value)) return false;
+    const url = new URL(value);
+    return !url.username && !url.password;
+  }, "Enter an HTTPS profile link without credentials, or leave it empty."),
+  visible: z.boolean(),
+});
+export const socialNetworksSchema = z.record(z.enum(networkKeys), socialProfileSchema);
+export const socialNetworksUpdateSchema = z.strictObject({
+  networks: socialNetworksSchema,
+  version: z.number().int().positive(),
 });
 export const enquirySchema = z
   .object({

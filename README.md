@@ -81,7 +81,9 @@ To trigger an n8n workflow on submission, set the server-side `N8N_ENQUIRY_WEBHO
 
 ## Branding and settings
 
-Settings contains Agency identity (`/admin/agency-identity`), Admin account (`/admin/admin-account`) and Retention & backups (`/admin/retention`), in that order. Legal docs has separate Privacy Policy (`/admin/legal/privacy`) and Website Terms (`/admin/legal/terms`) editors. The old `/admin/settings` and `/admin/account` URLs redirect to their replacements. No database migration or server setting change is needed for this rearrangement.
+Settings contains Agency identity (`/admin/agency-identity`), Social networks (`/admin/social-networks`), Admin account (`/admin/admin-account`) and Retention & backups (`/admin/retention`). Legal docs has separate Privacy Policy (`/admin/legal/privacy`) and Website Terms (`/admin/legal/terms`) editors. The old `/admin/settings` and `/admin/account` URLs redirect to their replacements.
+
+Under **Settings → Social networks**, enter a profile URL and select **Show on the website** to display its icon in the public navigation and footer. Clearing the checkbox keeps the URL for later. Migration `014` enables the supplied LinkedIn and Facebook profiles and leaves Instagram empty.
 
 Open **Owner area → Settings → Agency identity** to update the agency name, tagline, search/sharing description, logo, public email, booking URL and optional custom Privacy Policy URL. These changes apply on the next page load without a rebuild. Logos are limited to 2 MB PNG/JPEG/WebP, decoded and re-encoded as PNG, and stored in PostgreSQL; SVG uploads are rejected. Save settings after upload to publish the logo. A checkbox supports logos that already include the agency name.
 

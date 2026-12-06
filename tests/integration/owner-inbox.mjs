@@ -26,6 +26,7 @@ import { checkResendMail } from "./resend-mail.mjs";
 import { checkApprovedReplies } from "./approved-replies.mjs";
 import { checkFollowUpDrafts } from "./follow-up-drafts.mjs";
 import { checkAdminEmail } from "./admin-email.mjs";
+import { checkSocialNetworks } from "./social-networks.mjs";
 
 if (!new URL(process.env.DATABASE_URL).pathname.endsWith("_test"))
   throw new Error(
@@ -119,6 +120,7 @@ try {
   checks++;
   cookie = cookies.map((c) => c.split(";")[0]).join("; ");
   status(await call("/admin", "GET", undefined, true), 200);
+  await checkSocialNetworks({ call, db, status });
   // Public legal pages, owner-only editing, safe rendering and migration preservation.
   await checkLegalIdentity(db);
   const legalOriginals = (

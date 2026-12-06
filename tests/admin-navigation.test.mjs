@@ -64,7 +64,7 @@ test("grouped admin navigation preserves order and closes accessibly on Escape, 
     );
     assert.deepEqual(
       [...settings.querySelectorAll("a")].map((el) => el.textContent),
-      ["Agency identity", "Admin account", "Retention & backups"],
+      ["Agency identity", "Social networks", "Admin account", "Retention & backups"],
     );
     assert.equal(
       document.querySelector('[aria-current="page"]').getAttribute("href"),
@@ -104,6 +104,9 @@ test("grouped admin navigation preserves order and closes accessibly on Escape, 
       "/admin/legal/terms",
     );
     assert.equal(legal.querySelector("summary").dataset.active, "true");
+    await render("/admin/social-networks");
+    assert.equal(settings.querySelector("summary").dataset.active, "true");
+    assert.equal(settings.querySelector('[aria-current="page"]').textContent, "Social networks");
   } finally {
     await act(async () => root.unmount());
   }

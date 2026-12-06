@@ -369,6 +369,26 @@
 .settings-form {
   max-width: 760px;
 }
+.social-network-setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 24px;
+  margin-bottom: 24px;
+}
+.social-network-setting .field,
+.social-network-setting .check-field {
+  margin: 0;
+}
+.social-network-setting .check-field {
+  min-height: 48px;
+  align-items: center;
+}
+@media (max-width: 560px) {
+  .social-network-setting {
+    grid-template-columns: 1fr;
+  }
+}
 .settings-form > p {
   margin-bottom: 26px;
 }

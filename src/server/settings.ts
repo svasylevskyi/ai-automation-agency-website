@@ -3,6 +3,8 @@ import { brand as defaults } from "@/config/brand";
 import { type SiteSettings, settingsSchema } from "@/lib/validation";
 import { db } from "./db";
 import { env } from "./env";
+import { publicSocialLinks } from "@/lib/social-networks";
+import { getSocialNetworks } from "./social-networks";
 
 export const defaultSettings: SiteSettings = {
   name: defaults.name,
@@ -26,7 +28,7 @@ export const getSettings = cache(async () => {
   };
 });
 export const getBrand = cache(async () => {
-  const { settings } = await getSettings();
+  const [{ settings }, { networks }] = await Promise.all([getSettings(), getSocialNetworks()]);
   let logo = {
     ...defaults.logo,
     src: defaults.logo.src as string,
@@ -51,6 +53,7 @@ export const getBrand = cache(async () => {
     ...defaults,
     ...settings,
     logo,
+    socialLinks: publicSocialLinks(networks),
     icon: logo.src,
     siteUrl: env().INDEX_SITE === "true" ? env().APP_URL : "",
   };
